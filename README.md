@@ -9,6 +9,20 @@ Provider repositories own provider behavior.
 
 Version changes must preserve the documented compatibility policy.
 
+## Composer distribution
+
+The `v0.19.1` distribution tag packages the exact WIT and protocol artifacts
+from `v0.19.0`. Its Composer version is `0.19.1` (inferred from the Git tag),
+its WIT identity remains `stashd:plugin@0.19.0`, and its transport remains
+RPC v1. The original `v0.19.0` tag declared Composer `0.2.2` and is retained
+unchanged. Composer consumers should declare the GitHub VCS repository in
+their root manifest and require `stashd/plugin-api` at `0.19.1` once published.
+
+Before tagging, compare `wit/`, `schema/` and `protocol/` to `v0.19.0`
+and run `./bin/verify-contract`. An archive install must contain those
+directories. Tag the reviewed packaging commit. The default branch
+currently declares a different contract and is not the release base.
+
 The current contract is `stashd:plugin@0.19.0`. It describes invocation-scoped
 host capabilities for Input, Broadcast, Enrichment, and Collection Export.
 Version 0.19.0 adds bounded helper polling with observable invocation cancellation in
