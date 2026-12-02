@@ -31,7 +31,7 @@ spec = spec_path.read_text(encoding="utf-8")
 vectors = json.loads(vectors_path.read_text(encoding="utf-8"))
 schema = json.loads(schema_path.read_text(encoding="utf-8"))
 package = schema.get("package")
-if package != "stashd:plugin@0.19.0" or vectors.get("package") != package:
+if package != "stashd:plugin@0.20.0" or vectors.get("package") != package:
     raise SystemExit("RPC v1 conformance material has a conflicting contract identity")
 
 required = (
@@ -243,7 +243,7 @@ startup = by_name["hello-first"]["frames-in-order"]
 acquire_params = startup[2].get("params", {}) if len(startup) > 2 else {}
 item = acquire_params.get("item", {})
 options = acquire_params.get("options", {})
-if len(startup) != 3 or startup[0].get("method") != "hello" or "invocation" in startup[0] or startup[0].get("params", {}).get("max-frame-bytes") != 2097152 or startup[1].get("result", {}).get("max-frame-bytes") != 1048576 or startup[1].get("result", {}).get("protocol") != 1 or startup[2].get("method") != "stashd:plugin/input-plugin.acquire" or set(acquire_params) != {"item", "options"} or set(item) != {"id", "reference", "source", "size-bytes", "size-estimated", "metadata"} or item.get("source") is not None or item.get("size-bytes") is not None or item.get("size-estimated") is not False or item.get("metadata") != [] or set(options) != {"options", "credentials"} or options != {"options": [], "credentials": []}:
+if len(startup) != 3 or startup[0].get("method") != "hello" or "invocation" in startup[0] or startup[0].get("params", {}).get("max-frame-bytes") != 2097152 or startup[1].get("result", {}).get("max-frame-bytes") != 1048576 or startup[1].get("result", {}).get("protocol") != 1 or startup[2].get("method") != "stashd:plugin/input-plugin.acquire" or set(acquire_params) != {"item", "options", "request"} or set(item) != {"id", "reference", "source", "size-bytes", "size-estimated", "metadata"} or item.get("source") is not None or item.get("size-bytes") is not None or item.get("size-estimated") is not False or item.get("metadata") != [] or options != {"options": [], "credentials": []}:
     raise SystemExit("RPC v1 startup vector must gate a valid typed lifecycle invocation on invocation-free hello")
 size_states = by_name["input-size-estimate-states"]
 if size_states["valid"] != [

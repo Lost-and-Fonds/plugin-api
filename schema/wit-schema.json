@@ -56,9 +56,343 @@
                 "kind": "result",
                 "ok": null
               }
+            },
+            {
+              "arguments": [
+                {
+                  "name": "cursor",
+                  "type": {
+                    "kind": "option",
+                    "value": {
+                      "kind": "scalar",
+                      "name": "string"
+                    }
+                  }
+                },
+                {
+                  "name": "maximum",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "u32"
+                  }
+                }
+              ],
+              "name": "acquisition-state",
+              "result": {
+                "error": {
+                  "kind": "named",
+                  "name": "acquisition-error"
+                },
+                "kind": "result",
+                "ok": {
+                  "kind": "named",
+                  "name": "acquisition-page"
+                }
+              }
+            },
+            {
+              "arguments": [
+                {
+                  "name": "capture-basis",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "compatibility",
+                  "type": {
+                    "kind": "named",
+                    "name": "source-compatibility"
+                  }
+                }
+              ],
+              "name": "confirm-resume",
+              "result": {
+                "error": {
+                  "kind": "named",
+                  "name": "acquisition-error"
+                },
+                "kind": "result",
+                "ok": null
+              }
+            },
+            {
+              "arguments": [
+                {
+                  "name": "update",
+                  "type": {
+                    "kind": "named",
+                    "name": "expectation-update"
+                  }
+                }
+              ],
+              "name": "update-expectations",
+              "result": {
+                "error": {
+                  "kind": "named",
+                  "name": "acquisition-error"
+                },
+                "kind": "result",
+                "ok": {
+                  "kind": "named",
+                  "name": "acquisition-position"
+                }
+              }
+            },
+            {
+              "arguments": [
+                {
+                  "name": "key",
+                  "type": {
+                    "kind": "named",
+                    "name": "component-key"
+                  }
+                }
+              ],
+              "name": "reserve",
+              "result": {
+                "error": {
+                  "kind": "named",
+                  "name": "acquisition-error"
+                },
+                "kind": "result",
+                "ok": {
+                  "kind": "named",
+                  "name": "reservation-result"
+                }
+              }
             }
           ],
           "records": {
+            "acquisition-page": {
+              "fields": [
+                {
+                  "name": "position",
+                  "type": {
+                    "kind": "named",
+                    "name": "acquisition-position"
+                  }
+                },
+                {
+                  "name": "entries",
+                  "type": {
+                    "kind": "list",
+                    "value": {
+                      "kind": "named",
+                      "name": "acquisition-entry"
+                    }
+                  }
+                },
+                {
+                  "name": "next",
+                  "type": {
+                    "kind": "option",
+                    "value": {
+                      "kind": "scalar",
+                      "name": "string"
+                    }
+                  }
+                }
+              ]
+            },
+            "acquisition-position": {
+              "fields": [
+                {
+                  "name": "scope-revision",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "u64"
+                  }
+                },
+                {
+                  "name": "capture-basis",
+                  "type": {
+                    "kind": "option",
+                    "value": {
+                      "kind": "scalar",
+                      "name": "string"
+                    }
+                  }
+                },
+                {
+                  "name": "continuation",
+                  "type": {
+                    "kind": "option",
+                    "value": {
+                      "kind": "scalar",
+                      "name": "string"
+                    }
+                  }
+                },
+                {
+                  "name": "coverage",
+                  "type": {
+                    "kind": "option",
+                    "value": {
+                      "kind": "named",
+                      "name": "scope-coverage"
+                    }
+                  }
+                }
+              ]
+            },
+            "asset-coverage": {
+              "fields": [
+                {
+                  "name": "asset-key",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "coverage",
+                  "type": {
+                    "kind": "named",
+                    "name": "scope-coverage"
+                  }
+                }
+              ]
+            },
+            "asset-expectation": {
+              "fields": [
+                {
+                  "name": "asset-key",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "size",
+                  "type": {
+                    "kind": "named",
+                    "name": "expected-size"
+                  }
+                }
+              ]
+            },
+            "asset-state": {
+              "fields": [
+                {
+                  "name": "expectation",
+                  "type": {
+                    "kind": "named",
+                    "name": "asset-expectation"
+                  }
+                },
+                {
+                  "name": "coverage",
+                  "type": {
+                    "kind": "option",
+                    "value": {
+                      "kind": "named",
+                      "name": "scope-coverage"
+                    }
+                  }
+                }
+              ]
+            },
+            "component-expectation": {
+              "fields": [
+                {
+                  "name": "key",
+                  "type": {
+                    "kind": "named",
+                    "name": "component-key"
+                  }
+                },
+                {
+                  "name": "exact-bytes",
+                  "type": {
+                    "kind": "option",
+                    "value": {
+                      "kind": "scalar",
+                      "name": "u64"
+                    }
+                  }
+                }
+              ]
+            },
+            "component-key": {
+              "fields": [
+                {
+                  "name": "asset-key",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "component-key",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "string"
+                  }
+                }
+              ]
+            },
+            "component-state": {
+              "fields": [
+                {
+                  "name": "expectation",
+                  "type": {
+                    "kind": "named",
+                    "name": "component-expectation"
+                  }
+                },
+                {
+                  "name": "receipt",
+                  "type": {
+                    "kind": "option",
+                    "value": {
+                      "kind": "named",
+                      "name": "custody-receipt"
+                    }
+                  }
+                }
+              ]
+            },
+            "custody-receipt": {
+              "fields": [
+                {
+                  "name": "id",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "asset-id",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "key",
+                  "type": {
+                    "kind": "named",
+                    "name": "component-key"
+                  }
+                },
+                {
+                  "name": "size-bytes",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "u64"
+                  }
+                },
+                {
+                  "name": "sha512",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "string"
+                  }
+                }
+              ]
+            },
             "deficiency": {
               "fields": [
                 {
@@ -73,6 +407,34 @@
                   "type": {
                     "kind": "named",
                     "name": "outcome-diagnostic"
+                  }
+                }
+              ]
+            },
+            "discovered-expectations": {
+              "fields": [
+                {
+                  "name": "item-id",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "capture-basis",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "changes",
+                  "type": {
+                    "kind": "list",
+                    "value": {
+                      "kind": "named",
+                      "name": "expectation-change"
+                    }
                   }
                 }
               ]
@@ -145,6 +507,16 @@
                   }
                 },
                 {
+                  "name": "expectations",
+                  "type": {
+                    "kind": "list",
+                    "value": {
+                      "kind": "named",
+                      "name": "discovered-expectations"
+                    }
+                  }
+                },
+                {
                   "name": "progress",
                   "type": {
                     "kind": "named",
@@ -175,6 +547,44 @@
                 }
               ]
             },
+            "expectation-update": {
+              "fields": [
+                {
+                  "name": "base-revision",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "u64"
+                  }
+                },
+                {
+                  "name": "capture-basis",
+                  "type": {
+                    "kind": "option",
+                    "value": {
+                      "kind": "scalar",
+                      "name": "string"
+                    }
+                  }
+                },
+                {
+                  "name": "changes",
+                  "type": {
+                    "kind": "list",
+                    "value": {
+                      "kind": "named",
+                      "name": "expectation-change"
+                    }
+                  }
+                },
+                {
+                  "name": "continuation",
+                  "type": {
+                    "kind": "named",
+                    "name": "continuation-update"
+                  }
+                }
+              ]
+            },
             "outcome-diagnostic": {
               "fields": [
                 {
@@ -192,6 +602,24 @@
                       "kind": "named",
                       "name": "plugin-metadata"
                     }
+                  }
+                }
+              ]
+            },
+            "reserved-component": {
+              "fields": [
+                {
+                  "name": "reservation",
+                  "type": {
+                    "kind": "named",
+                    "name": "acquisition-reservation"
+                  }
+                },
+                {
+                  "name": "authorised-bytes",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "u64"
                   }
                 }
               ]
@@ -259,13 +687,197 @@
                 }
               ],
               "name": "credential-access"
+            },
+            {
+              "functions": [
+                {
+                  "arguments": [
+                    {
+                      "name": "additional-bytes",
+                      "type": {
+                        "kind": "scalar",
+                        "name": "u64"
+                      }
+                    }
+                  ],
+                  "name": "extend",
+                  "result": {
+                    "error": {
+                      "kind": "named",
+                      "name": "acquisition-error"
+                    },
+                    "kind": "result",
+                    "ok": {
+                      "kind": "scalar",
+                      "name": "u64"
+                    }
+                  }
+                },
+                {
+                  "arguments": [
+                    {
+                      "name": "media-type",
+                      "type": {
+                        "kind": "option",
+                        "value": {
+                          "kind": "scalar",
+                          "name": "string"
+                        }
+                      }
+                    },
+                    {
+                      "name": "metadata",
+                      "type": {
+                        "kind": "list",
+                        "value": {
+                          "kind": "named",
+                          "name": "plugin-metadata"
+                        }
+                      }
+                    }
+                  ],
+                  "name": "open-writer",
+                  "result": {
+                    "error": {
+                      "kind": "named",
+                      "name": "acquisition-error"
+                    },
+                    "kind": "result",
+                    "ok": {
+                      "kind": "named",
+                      "name": "staged-writer"
+                    }
+                  }
+                },
+                {
+                  "arguments": [
+                    {
+                      "name": "artifact",
+                      "type": {
+                        "kind": "named",
+                        "name": "staged-artifact"
+                      }
+                    },
+                    {
+                      "name": "continuation",
+                      "type": {
+                        "kind": "named",
+                        "name": "continuation-update"
+                      }
+                    }
+                  ],
+                  "name": "checkpoint",
+                  "result": {
+                    "error": {
+                      "kind": "named",
+                      "name": "acquisition-error"
+                    },
+                    "kind": "result",
+                    "ok": {
+                      "kind": "named",
+                      "name": "custody-receipt"
+                    }
+                  }
+                }
+              ],
+              "name": "acquisition-reservation"
             }
           ],
           "uses": {
             "credential-reference": "io-host",
-            "plugin-metadata": "io-host"
+            "plugin-metadata": "io-host",
+            "staged-artifact": "io-host",
+            "staged-writer": "io-host"
           },
           "variants": {
+            "acquisition-entry": {
+              "values": [
+                {
+                  "name": "asset",
+                  "type": {
+                    "kind": "named",
+                    "name": "asset-state"
+                  }
+                },
+                {
+                  "name": "component",
+                  "type": {
+                    "kind": "named",
+                    "name": "component-state"
+                  }
+                }
+              ]
+            },
+            "acquisition-error": {
+              "values": [
+                {
+                  "name": "stale-authority",
+                  "type": null
+                },
+                {
+                  "name": "cancelled",
+                  "type": null
+                },
+                {
+                  "name": "conflict",
+                  "type": null
+                },
+                {
+                  "name": "closed",
+                  "type": null
+                },
+                {
+                  "name": "limit-exceeded",
+                  "type": null
+                },
+                {
+                  "name": "capacity",
+                  "type": null
+                },
+                {
+                  "name": "busy",
+                  "type": null
+                },
+                {
+                  "name": "not-declared",
+                  "type": null
+                },
+                {
+                  "name": "resume-required",
+                  "type": null
+                },
+                {
+                  "name": "source-incompatible",
+                  "type": null
+                },
+                {
+                  "name": "failed",
+                  "type": {
+                    "kind": "named",
+                    "name": "outcome-diagnostic"
+                  }
+                }
+              ]
+            },
+            "continuation-update": {
+              "values": [
+                {
+                  "name": "keep",
+                  "type": null
+                },
+                {
+                  "name": "set",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "clear",
+                  "type": null
+                }
+              ]
+            },
             "credential-error": {
               "values": [
                 {
@@ -335,6 +947,70 @@
                 }
               ]
             },
+            "expectation-change": {
+              "values": [
+                {
+                  "name": "declare-asset",
+                  "type": {
+                    "kind": "named",
+                    "name": "asset-expectation"
+                  }
+                },
+                {
+                  "name": "declare-component",
+                  "type": {
+                    "kind": "named",
+                    "name": "component-expectation"
+                  }
+                },
+                {
+                  "name": "revise-size",
+                  "type": {
+                    "kind": "named",
+                    "name": "asset-expectation"
+                  }
+                },
+                {
+                  "name": "seal-asset",
+                  "type": {
+                    "kind": "named",
+                    "name": "asset-coverage"
+                  }
+                },
+                {
+                  "name": "seal-scope",
+                  "type": {
+                    "kind": "named",
+                    "name": "scope-coverage"
+                  }
+                }
+              ]
+            },
+            "expected-size": {
+              "values": [
+                {
+                  "name": "exact",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "u64"
+                  }
+                },
+                {
+                  "name": "estimated",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "u64"
+                  }
+                },
+                {
+                  "name": "unknown",
+                  "type": {
+                    "kind": "named",
+                    "name": "outcome-diagnostic"
+                  }
+                }
+              ]
+            },
             "option-value": {
               "values": [
                 {
@@ -359,11 +1035,86 @@
                   }
                 }
               ]
+            },
+            "reservation-result": {
+              "values": [
+                {
+                  "name": "reserved",
+                  "type": {
+                    "kind": "named",
+                    "name": "reserved-component"
+                  }
+                },
+                {
+                  "name": "already-accepted",
+                  "type": {
+                    "kind": "named",
+                    "name": "custody-receipt"
+                  }
+                }
+              ]
+            },
+            "scope-coverage": {
+              "values": [
+                {
+                  "name": "complete",
+                  "type": null
+                },
+                {
+                  "name": "partial",
+                  "type": {
+                    "kind": "list",
+                    "value": {
+                      "kind": "named",
+                      "name": "deficiency"
+                    }
+                  }
+                },
+                {
+                  "name": "indeterminate",
+                  "type": {
+                    "kind": "named",
+                    "name": "outcome-diagnostic"
+                  }
+                }
+              ]
+            },
+            "source-compatibility": {
+              "values": [
+                {
+                  "name": "compatible",
+                  "type": {
+                    "kind": "named",
+                    "name": "outcome-diagnostic"
+                  }
+                },
+                {
+                  "name": "changed",
+                  "type": {
+                    "kind": "named",
+                    "name": "outcome-diagnostic"
+                  }
+                },
+                {
+                  "name": "unverifiable",
+                  "type": {
+                    "kind": "named",
+                    "name": "outcome-diagnostic"
+                  }
+                }
+              ]
             }
           }
         },
         "input-plugin": {
           "enums": {
+            "acquisition-intent": {
+              "values": [
+                "new",
+                "resume",
+                "retry-missing"
+              ]
+            },
             "discovery-intent": {
               "values": [
                 "refresh",
@@ -466,6 +1217,13 @@
                     "kind": "named",
                     "name": "acquisition-options"
                   }
+                },
+                {
+                  "name": "request",
+                  "type": {
+                    "kind": "named",
+                    "name": "acquisition-request"
+                  }
                 }
               ],
               "name": "acquire",
@@ -507,23 +1265,52 @@
                 }
               ]
             },
+            "acquisition-request": {
+              "fields": [
+                {
+                  "name": "intent",
+                  "type": {
+                    "kind": "named",
+                    "name": "acquisition-intent"
+                  }
+                },
+                {
+                  "name": "position",
+                  "type": {
+                    "kind": "named",
+                    "name": "acquisition-position"
+                  }
+                },
+                {
+                  "name": "maximum-changes-per-update",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "u32"
+                  }
+                },
+                {
+                  "name": "maximum-entries-per-page",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "u32"
+                  }
+                }
+              ]
+            },
             "acquisition-result": {
               "fields": [
                 {
-                  "name": "artifacts",
+                  "name": "scope-revision",
                   "type": {
-                    "kind": "list",
-                    "value": {
-                      "kind": "named",
-                      "name": "staged-artifact"
-                    }
+                    "kind": "scalar",
+                    "name": "u64"
                   }
                 },
                 {
                   "name": "outcome",
                   "type": {
                     "kind": "named",
-                    "name": "preservation-outcome"
+                    "name": "scope-coverage"
                   }
                 }
               ]
@@ -576,6 +1363,13 @@
                 },
                 {
                   "name": "maximum-items-per-batch",
+                  "type": {
+                    "kind": "scalar",
+                    "name": "u32"
+                  }
+                },
+                {
+                  "name": "maximum-expectation-changes-per-batch",
                   "type": {
                     "kind": "scalar",
                     "name": "u32"
@@ -662,16 +1456,16 @@
           },
           "resources": [],
           "uses": {
+            "acquisition-position": "input-host",
             "credential-binding": "io-host",
-            "deficiency": "input-host",
             "discovered-item": "input-host",
             "discovery-continuation": "input-host",
             "discovery-refresh-state": "input-host",
             "option-value": "input-host",
             "plugin-error-detail": "plugin-types",
             "plugin-metadata": "io-host",
-            "source": "input-host",
-            "staged-artifact": "io-host"
+            "scope-coverage": "input-host",
+            "source": "input-host"
           },
           "variants": {
             "plugin-error": {
@@ -740,29 +1534,11 @@
                   }
                 }
               ]
-            },
-            "preservation-outcome": {
-              "values": [
-                {
-                  "name": "complete",
-                  "type": null
-                },
-                {
-                  "name": "partial",
-                  "type": {
-                    "kind": "list",
-                    "value": {
-                      "kind": "named",
-                      "name": "deficiency"
-                    }
-                  }
-                }
-              ]
             }
           }
         }
       },
-      "package": "stashd:plugin@0.19.0",
+      "package": "stashd:plugin@0.20.0",
       "worlds": {
         "input-world": {
           "exports": [
@@ -1359,7 +2135,7 @@
           }
         }
       },
-      "package": "stashd:plugin@0.19.0",
+      "package": "stashd:plugin@0.20.0",
       "worlds": {
         "broadcast-world": {
           "exports": [
@@ -1796,7 +2572,7 @@
           }
         }
       },
-      "package": "stashd:plugin@0.19.0",
+      "package": "stashd:plugin@0.20.0",
       "worlds": {
         "enrichment-world": {
           "exports": [
@@ -2046,7 +2822,7 @@
           }
         }
       },
-      "package": "stashd:plugin@0.19.0",
+      "package": "stashd:plugin@0.20.0",
       "worlds": {
         "collection-export-world": {
           "exports": [
@@ -2939,10 +3715,10 @@
           "variants": {}
         }
       },
-      "package": "stashd:plugin@0.19.0",
+      "package": "stashd:plugin@0.20.0",
       "worlds": {}
     }
   ],
-  "package": "stashd:plugin@0.19.0",
+  "package": "stashd:plugin@0.20.0",
   "schema_version": 1
 }

@@ -203,12 +203,12 @@ staging_requirements = (
     ("dropping an open or poisoned writer discards partial unpublished output", "dropping a finished writer releases only the writer resource handle"),
     ("must validate every staged-artifact descriptor", "reject the entire result", "not partially accept valid descriptors"),
     ("exactly match its canonical host-issued descriptor", "a live writer handle is not required"),
-    ("input-plugin.acquire", "acquisition-result.artifacts[]", "each entry is a `staged-artifact`"),
+    ("`input-plugin.acquire` returns no staged artifacts", "only `acquisition-reservation.checkpoint` accepts custody"),
     ("enrichment-plugin.enrich", "enrichment-result.assets[].artifact", "each `derived-asset.artifact` is a `staged-artifact`"),
     ("broadcast-plugin.publish", "publication.artifact", "when that optional value is `some`"),
     ("collection export does not use or adopt `staged-artifact`", "output transport remains separate"),
     ("same canonical reference", "must not occur more than once", "reject the whole result"),
-    ("completed staged artifacts not returned for adoption remain temporary", "discarded at invocation end"),
+    ("completed staged artifacts that were neither checkpointed by input nor returned for adoption", "discarded at invocation end"),
     ("every staged-artifact lookup is limited to the current invocation registry", "no cross-invocation continuation exists"),
 )
 if any(any(term not in staging for term in group) for group in staging_requirements):
@@ -226,7 +226,7 @@ if any(term not in package_document for term in component_identity_requirements)
 
 contracts = schema["contracts"]
 packages = {contract["package"] for contract in contracts}
-expected_package = "stashd:plugin@0.19.0"
+expected_package = "stashd:plugin@0.20.0"
 if len(packages) != 1 or None in packages or packages != {schema["package"]} or schema["package"] != expected_package:
     raise SystemExit("WIT package identity mismatch")
 
@@ -425,17 +425,22 @@ require_metadata_facet(input_host, "discovered-item")
 require_metadata_facet(input_plugin, "resolved-input")
 if input_host["uses"].get("plugin-metadata") != "io-host" or input_plugin["uses"].get("plugin-metadata") != "io-host":
     raise SystemExit("Input metadata facets must reuse the canonical io-host type")
-if input_plugin["uses"].get("staged-artifact") != "io-host":
-    raise SystemExit("Input results must return the shared canonical artifact descriptor")
+if input_host["uses"].get("staged-artifact") != "io-host" or input_host["uses"].get("staged-writer") != "io-host" or "staged-artifact" in input_plugin["uses"]:
+    raise SystemExit("Input checkpoints must reuse the canonical staged artifact and writer")
 acquisition_fields = fields(input_plugin, "acquisition-result")
-if set(acquisition_fields) != {"artifacts", "outcome"} or not contains_named_type(acquisition_fields["artifacts"], "staged-artifact"):
-    raise SystemExit("Input acquisition must return staged artifacts and an explicit preservation outcome")
-if acquisition_fields["outcome"] != {"kind": "named", "name": "preservation-outcome"}:
-    raise SystemExit("Input acquisition must distinguish complete and partial preservation")
+if acquisition_fields != {
+    "scope-revision": {"kind": "scalar", "name": "u64"},
+    "outcome": {"kind": "named", "name": "scope-coverage"},
+}:
+    raise SystemExit("Input acquisition must return only the scope revision and coverage")
 
-preservation_cases = {case["name"]: case["type"] for case in input_plugin["variants"].get("preservation-outcome", {}).get("values", [])}
-if preservation_cases != {"complete": None, "partial": {"kind": "list", "value": {"kind": "named", "name": "deficiency"}}}:
-    raise SystemExit("Input preservation outcomes must retain complete and deficiency-bearing partial cases")
+preservation_cases = {case["name"]: case["type"] for case in input_host["variants"].get("scope-coverage", {}).get("values", [])}
+if preservation_cases != {
+    "complete": None,
+    "partial": {"kind": "list", "value": {"kind": "named", "name": "deficiency"}},
+    "indeterminate": {"kind": "named", "name": "outcome-diagnostic"},
+} or input_plugin["uses"].get("scope-coverage") != "input-host":
+    raise SystemExit("Input coverage requires complete, partial and indeterminate cases")
 
 deficiency_dispositions = input_host.get("enums", {}).get("deficiency-disposition", {}).get("values", [])
 if deficiency_dispositions != ["retryable", "terminal", "unknown"]:
@@ -757,6 +762,7 @@ if discovery_request_fields != {
     "continuation": {"kind": "option", "value": {"kind": "named", "name": "discovery-continuation"}},
     "refresh-state": {"kind": "option", "value": {"kind": "named", "name": "discovery-refresh-state"}},
     "maximum-items-per-batch": {"kind": "scalar", "name": "u32"},
+    "maximum-expectation-changes-per-batch": {"kind": "scalar", "name": "u32"},
 }:
     raise SystemExit("discovery requests must bind run context, separate opaque states, and a host batch maximum")
 for state_name in ("discovery-continuation", "discovery-refresh-state"):
@@ -766,6 +772,7 @@ for state_name in ("discovery-continuation", "discovery-refresh-state"):
 batch_fields = fields(input_host, "discovery-batch")
 if batch_fields != {
     "items": {"kind": "list", "value": {"kind": "named", "name": "discovered-item"}},
+    "expectations": {"kind": "list", "value": {"kind": "named", "name": "discovered-expectations"}},
     "progress": {"kind": "named", "name": "discovery-progress"},
 }:
     raise SystemExit("discovery batches must combine bounded Items with exactly one progress transition")
@@ -804,10 +811,10 @@ for semantic in (
 preservation_document = Path(__file__).resolve().parents[1] / "protocol" / "input-preservation.md"
 preservation_text = preservation_document.read_text(encoding="utf-8") if preservation_document.is_file() else ""
 for semantic in (
-    "`Err(plugin-error)` means the invocation did not produce a coherent preservation result",
+    "`Err(plugin-error)` reports execution failure",
     "`Ok(result)` means the plugin completed coherently",
     "`partial` MUST contain at least one deficiency",
-    "artifacts, preservation outcome, and all deficiency diagnostics/evidence as one logical durable preservation fact",
+    "settle the\noutcome and all diagnostics/evidence together against the sealed scope",
     "MUST NOT inspect evidence to decide retry policy",
     "Only `finished(exhaustive(...))` may replace or clear completed refresh state.",
     "plugin-error-detail.retryable` answers whether a failed invocation should be retried",

@@ -7,7 +7,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 vectors = json.loads((root / "protocol/helper-process-vectors.json").read_text(encoding="utf-8"))
-if vectors.get("contract") != "stashd:plugin@0.19.0":
+if vectors.get("contract") != "stashd:plugin@0.20.0":
     raise SystemExit("helper process vectors refer to the wrong contract")
 
 required_cases = {

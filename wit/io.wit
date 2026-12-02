@@ -1,4 +1,4 @@
-package stashd:plugin@0.19.0;
+package stashd:plugin@0.20.0;
 
 /// Lifecycle-independent plugin value contracts. Metadata facets remain in
 /// `io-host` with the shared host-managed I/O boundary.
@@ -233,8 +233,8 @@ interface io-host {
     /// no artifact. Registration is atomic with success; retries cannot recover.
     /// See protocol/staging.md.
     /// Dropping an unfinished writer discards its partial output. Completed
-    /// artifacts remain invocation-scoped; the host makes available only
-    /// artifacts returned by a successful plugin result and discards the rest.
+    /// artifacts remain invocation-scoped. Input may checkpoint a reservation's
+    /// finished artifact; Enrichment and Broadcast may return artifacts for adoption.
     resource staged-writer {
         write: func(bytes: list<u8>) -> result<_, staging-error>;
         finish: func() -> result<staged-artifact, staging-error>;

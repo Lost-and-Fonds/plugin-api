@@ -763,13 +763,13 @@ def restore_raw_acquisition_credentials(candidate: dict) -> None:
     }
 
 
-expect_staging_adoption_position_rejected("Input adoption path becomes implicit", "- Input: successful `input-plugin.acquire` adopts `acquisition-result.artifacts[]`; each entry is a `staged-artifact`.\n")
+expect_staging_adoption_position_rejected("Input adoption path becomes implicit", "- Input: `input-plugin.acquire` returns no staged artifacts. Only `acquisition-reservation.checkpoint` accepts custody; see [Input acquisition](input-acquisition.md).\n")
 expect_staging_adoption_position_rejected("Enrichment adoption path becomes implicit", "- Enrichment: successful `enrichment-plugin.enrich` adopts `enrichment-result.assets[].artifact`; each `derived-asset.artifact` is a `staged-artifact`.\n")
 expect_staging_adoption_position_rejected("Broadcast adoption path becomes implicit", "- Broadcast: successful `broadcast-plugin.publish` adopts `publication.artifact` when that optional value is `some`.\n")
 expect_staging_adoption_position_rejected("Collection Export staged adoption is claimed", "- Collection Export does not use or adopt `staged-artifact`; its output transport remains separate and is outside this staging contract.\n")
 expect_staging_rule_rejected("plugin-authored size becomes authoritative", "The host computes `size-bytes` from bytes successfully written. It is factual host-observed state and the plugin cannot author or override it.")
-expect_staging_rule_rejected("media type mutable after finish", "`media-type` and `metadata` originate in `staging-area.create`; the host records the exact WIT values supplied and freezes them into the canonical descriptor at successful finish.")
-expect_staging_rule_rejected("metadata mutable after finish", "`media-type` and `metadata` originate in `staging-area.create`; the host records the exact WIT values supplied and freezes them into the canonical descriptor at successful finish.")
+expect_staging_rule_rejected("media type mutable after finish", "`media-type` and `metadata` originate in `staging-area.create` or Input's `acquisition-reservation.open-writer`; the host records the exact WIT values supplied and freezes them into the canonical descriptor at successful finish.")
+expect_staging_rule_rejected("metadata mutable after finish", "`media-type` and `metadata` originate in `staging-area.create` or Input's `acquisition-reservation.open-writer`; the host records the exact WIT values supplied and freezes them into the canonical descriptor at successful finish.")
 expect_staging_rule_rejected("forged reference reopened", "Unknown, fabricated, stale, or other-invocation references return `stream-error.missing`.")
 expect_staging_rule_rejected("old invocation reference reused", "A descriptor from an earlier invocation is never resolved against that invocation, durable Vault storage, another component/process, or another artifact with coincidentally similar fields.")
 expect_staging_rule_rejected("descriptor matching ignores non-reference fields", "A plugin MAY copy a descriptor value. Any operation accepting one MUST resolve its reference in the current invocation's completed-artifact registry and compare the entire supplied descriptor against the canonical descriptor: `reference`, `media-type`, `size-bytes`, and `metadata`.")
@@ -777,11 +777,11 @@ expect_staging_rule_rejected("write errors do not poison writer", "because it re
 expect_staging_rule_rejected("poisoned writer can recover", "A POISONED writer cannot recover or produce an artifact.")
 expect_staging_rule_rejected("second finish creates another artifact", "FINISHED is terminal: subsequent `write` and second `finish` calls fail deterministically with `staging-error.failed(...)`.")
 expect_staging_rule_rejected("write after finish allowed", "FINISHED is terminal: subsequent `write` and second `finish` calls fail deterministically with `staging-error.failed(...)`.")
-expect_staging_rule_rejected("dropping finished writer deletes artifact", "Dropping a FINISHED writer releases only the writer resource handle. Its completed artifact remains registered and usable for the rest of the invocation, including reopening and successful lifecycle-result adoption.")
+expect_staging_rule_rejected("dropping finished writer deletes artifact", "Dropping a FINISHED writer releases only the writer resource handle. Its completed artifact remains registered and usable for the rest of the invocation, including reopening, Input checkpointing with its live reservation, or lifecycle-result adoption where supported.")
 expect_staging_rule_rejected("lifecycle result adopts altered descriptor", "Each adoption candidate MUST have been successfully finished in this invocation, resolve to a currently registered staged artifact, and exactly match its canonical host-issued descriptor.")
 expect_staging_rule_rejected("invalid result partially adopts outputs", "The host MUST reject the entire result, adopt none of its staged artifacts, fail the invocation, and clean/discard invocation-scoped staging according to existing failure rules. It MUST NOT partially accept valid descriptors from an invalid result.")
 expect_staging_rule_rejected("duplicate reference silently adopted", "The same canonical reference MUST NOT occur more than once among adoption candidates in one successful result. A duplicate is a contract violation: reject the whole result, adopt none, and do not silently deduplicate or create multiple durable outputs.")
-expect_staging_rule_rejected("unreturned completed output automatically durable", "Completed staged artifacts not returned for adoption remain temporary and are discarded at invocation end, even if opened as HTTP/helper input. Finish alone does not make output durable.")
+expect_staging_rule_rejected("unreturned completed output automatically durable", "Completed staged artifacts that were neither checkpointed by Input nor returned for adoption by Enrichment or Broadcast remain temporary and are discarded at invocation end, even if opened as HTTP/helper input. Finish alone does not make output durable.")
 
 expect_rejected("provider-specific source", add_provider_field)
 expect_rejected("loss of the discovered-item source boundary", remove_discovery_boundary)
@@ -965,7 +965,7 @@ def add_provider_pagination_field(candidate: dict) -> None:
     )
 
 
-expect_rejected("acquisition artifacts without preservation outcome", remove_acquisition_outcome)
+expect_rejected("acquisition without preservation outcome", remove_acquisition_outcome)
 expect_rejected("partial preservation encoded as execution error", encode_partial_as_execution_error)
 expect_rejected("overall retryable bit duplicating deficiencies", add_overall_retryable)
 expect_rejected("provider-specific missing-resource protocol field", add_domain_missing_resource_field)

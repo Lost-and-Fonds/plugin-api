@@ -164,6 +164,34 @@ class AuditRegressions(unittest.TestCase):
                     self.assertIn(f"RPC v1 {name} must use in-range decimal strings", result.stderr)
                     self.assertNotIn("Traceback", result.stderr)
 
+    def test_acquisition_vectors_reject_lost_durability_and_legacy_adoption(self):
+        schema = ROOT / "schema" / "wit-schema.json"
+        fixtures = json.loads((ROOT / "protocol" / "input-acquisition-vectors.json").read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "vectors.json"
+            cases = (
+                ("replace-checkpoint-wire-receipt", "receipt must measure"),
+                ("forget-accepted-work-after-lost-ack", "lost ACK"),
+                ("accept-legacy-result-in-new-contract", "unexpected wire validity"),
+            )
+            for mutation, diagnostic in cases:
+                with self.subTest(mutation=mutation):
+                    candidate = copy.deepcopy(fixtures)
+                    if mutation == "replace-checkpoint-wire-receipt":
+                        sample = next(entry for entry in candidate["wire"] if entry["method"].endswith(".checkpoint"))
+                        sample["result"]["ok"]["sha512"] = "0" * 128
+                    elif mutation == "forget-accepted-work-after-lost-ack":
+                        trace = next(entry for entry in candidate["traces"] if entry["name"].startswith("lost ACK"))
+                        trace["final"]["accepted"] = 0
+                    else:
+                        candidate["wire"].append({"method": "input-plugin.acquire", "result": candidate["legacy"]["legacy-success"]})
+                    path.write_text(json.dumps(candidate))
+                    result = run_script("verify_input_acquisition.py", schema, path)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn("E_ACQUISITION: ", result.stderr)
+                    self.assertIn(diagnostic, result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

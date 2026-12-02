@@ -1,12 +1,12 @@
 # Input preservation and completeness
 
-This document normatively defines successful-but-incomplete Input discovery and acquisition. It is distinct from bounded delivery and run continuation in [Input discovery](input-discovery.md).
+This document normatively defines Input deficiencies and the distinction between execution and coverage. See [Input acquisition](input-acquisition.md) for custody and settlement and [Input discovery](input-discovery.md) for bounded delivery and run continuation.
 
 ## Execution and preservation outcomes
 
-Input lifecycle functions retain `result<T, plugin-error>`. `Err(plugin-error)` means the invocation did not produce a coherent preservation result the host may safely adopt. Invocation-scoped staged output is not adopted merely because bytes were written before execution failed. `plugin-error-detail.retryable` describes whether the failed invocation itself should be tried again.
+Input lifecycle functions retain `result<T, plugin-error>`. `Err(plugin-error)` reports execution failure. It cannot establish new terminal acquisition settlement or transfer previously unaccepted bytes. It does not invalidate earlier durable checkpoints or previously accepted terminal discovery coverage. `plugin-error-detail.retryable` describes whether the failed invocation itself should be tried again.
 
-`Ok(result)` means the plugin completed coherently and the host may persist/adopt the result. It may report incomplete enumeration or preservation. Execution outcome, preservation/completeness outcome, and retry disposition are separate concerns.
+`Ok(result)` means the plugin completed coherently and may report incomplete enumeration or preservation. Execution outcome, coverage, retry disposition and Vault publication are separate concerns.
 
 ## Deficiencies and diagnostics
 
@@ -16,18 +16,14 @@ A `deficiency` combines one disposition with an `outcome-diagnostic`. A diagnost
 
 The host derives generic retry policy only from dispositions: any `retryable` deficiency means a later retry may improve the outcome; all `terminal` deficiencies do not indicate unchanged automatic retry; `unknown` deficiencies without any retryable one leave the decision to host/user policy. Mixed dispositions remain partial and potentially improvable when any one is retryable. The host MUST NOT inspect evidence to decide retry policy.
 
-## Acquisition result and adoption
+## Acquisition settlement
 
-`acquisition-result` contains returned `artifacts` and a `preservation-outcome`:
-
-- `complete` asserts that the intended acquisition scope for this discovered Item and invocation was satisfied. It makes no claim about the entire provider/account/site, discovery exhaustiveness, alternative representations, or anything beyond that scope.
-- `partial(deficiencies)` means execution succeeded and returned artifacts are valid/adoptable, but the plugin knows the intended acquisition scope was not fully satisfied. `partial` MUST contain at least one deficiency. If the plugin knows the result is incomplete but cannot identify a precise cause, it may report an `unknown` deficiency with a useful generic diagnostic.
-
-For every successful acquisition, the host MUST treat returned artifacts, preservation outcome, and all deficiency diagnostics/evidence as one logical durable preservation fact. It MUST NOT adopt artifacts while losing or omitting the partial claim. If adoption/persistence cannot complete coherently, the newly adopted Assets MUST NOT appear as an unqualified complete acquisition. Existing staging remains invocation-scoped: only artifacts returned by `Ok(acquisition-result)` are candidates for adoption. An `Err(plugin-error)` does not turn staged data into partial output.
-
-A partial result retains all returned valid concrete artifacts even if sibling material failed. The plugin MUST NOT return half-written or corrupt temporary files. A partial result MAY contain zero artifacts when the plugin coherently establishes gaps but captures no valid output. A complete result with zero artifacts is not prohibited by this contract. The host MUST reject malformed output, including an empty deficiency list in a partial outcome.
-
-A later retry is a new acquisition attempt. Earlier adopted valid Assets remain historical preservation evidence unless a host provenance/version model explicitly supersedes them. A failed retry MUST NOT erase an earlier partial capture. This contract does not define host version-history machinery.
+The terminal result carries coverage and the scope revision, not artifacts.
+`partial` MUST contain at least one deficiency. Core MUST durably settle the
+outcome and all diagnostics/evidence together against the sealed scope and
+accepted receipt set. Accepted components remain in custody even when there
+is no terminal result. A later Attempt can Resume under the same acquisition
+or start a distinct acquisition; neither rewrites earlier preservation facts.
 
 ## Discovery coverage
 
@@ -45,10 +41,10 @@ A resumable interruption is not terminal partial discovery. If a transient issue
 
 ## Examples
 
-- A browser capture with a valid main WARC and failed embeds returns `Ok` with the valid artifact and a partial retryable/unknown deficiency with browser-owned evidence; the artifact is adopted with its incomplete claim.
+- A browser capture checkpoints the valid main WARC, then returns `Ok` with a partial retryable/unknown deficiency for failed embeds and browser-owned evidence.
 - Thirty-eight captured resources and one definitively missing CDN object return a partial outcome with 38 valid artifacts and a terminal deficiency. Two temporary failures plus one known missing object may return retryable, retryable, and terminal deficiencies together.
-- Three coherently identified unavailable resources may return `Ok(artifacts = [], partial([...]))`; this is not necessarily an execution error.
-- A plugin crash midway returns `Err(plugin-error)`; staging is not adopted.
+- Three coherently identified unavailable resources may settle partial with no accepted components.
+- A plugin crash midway leaves accepted custody intact and does not settle the acquisition. Merely staged bytes do not count.
 - A forum crawl with a known inaccessible region ends at `finished(partial([...]))`; prior committed Items remain and the old refresh baseline is preserved. An uncertain history boundary ends at `finished(indeterminate(...))` and likewise preserves the old baseline.
 - A resumable rate limit after `more(C42)` returns an execution error, not terminal partial discovery; retry uses C42.
 - Exhaustive discovery and partial acquisition are independently valid: the plugin can know exactly which Items exist while failing to preserve every representation.

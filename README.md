@@ -16,14 +16,12 @@ from `v0.19.0`. Its Composer version is `0.19.1` (inferred from the Git tag),
 its WIT identity remains `stashd:plugin@0.19.0`, and its transport remains
 RPC v1. The original `v0.19.0` tag declared Composer `0.2.2` and is retained
 unchanged. Composer consumers should declare the GitHub VCS repository in
-their root manifest and require `stashd/plugin-api` at `0.19.1` once published.
+their root manifest and require `stashd/plugin-api` at `0.19.1` for those bindings.
 
-Before tagging, compare `wit/`, `schema/` and `protocol/` to `v0.19.0`
-and run `./bin/verify-contract`. An archive install must contain those
-directories. Tag the reviewed packaging commit. The default branch
-currently declares a different contract and is not the release base.
+The published 0.19 tags retain their success-only Input adoption semantics.
+The changes below apply to the next exact WIT identity, not to those tags.
 
-The current contract is `stashd:plugin@0.19.0`. It describes invocation-scoped
+The contract in this tree is `stashd:plugin@0.20.0`. It describes invocation-scoped
 host capabilities for Input, Broadcast, Enrichment, and Collection Export.
 Version 0.19.0 adds bounded helper polling with observable invocation cancellation in
 [`protocol/helper-process.md`](protocol/helper-process.md). Subsequent
@@ -63,9 +61,11 @@ Input, Broadcast, Enrichment, and Collection Export keep their separate
 interfaces and lifecycles. Input discovery uses bounded, host-acknowledged
 batches with distinct opaque continuation, explicit exhaustive/partial/indeterminate
 coverage, and completed refresh state; see the normative [Input discovery contract](protocol/input-discovery.md).
-Input acquisition separates execution errors from complete or partial preservation
-outcomes, retaining valid artifacts with deficiency diagnostics; see the normative
-[Input preservation and completeness contract](protocol/input-preservation.md). Broadcast
+Input declares Item-relative expectations, reserves a component, writes,
+finishes and checkpoints it. Core acknowledges durable custody before the
+invocation returns. The terminal result contains scope and coverage, and
+no artifacts. A source-compatible Resume can skip accepted components. See
+the normative [Input acquisition contract](protocol/input-acquisition.md). Broadcast
 publishes caller-selected Items through an invocation-scoped bounded collection
 reader and requires EOF before success; bounded invocation-scoped result batches,
 bounded publication reporter batches for filesystem results and destination
@@ -150,8 +150,8 @@ partial body if transport failed after sending began. Helpers report stdin
 stream failures as `input-failed`, terminate the helper, and close the stream.
 An invocation ending closes any remaining streams and discards unfinished
 staged writers. Completed staged artifacts can be reopened only during their
-own invocation; only artifacts returned by a successful plugin result become
-available to Core.
+own invocation. Input transfers custody by checkpoint; Enrichment and
+Broadcast still use successful-result adoption.
 
 Contract 0.12 extends the canonical `credential-binding` model to potentially
 authenticated Broadcast calls (`publish` and `operation`) and Enrichment
@@ -286,8 +286,8 @@ one preserved-Asset DTO/value type across both worlds rather than converting
 between identical representations.
 
 `staged-artifact` remains separate: it represents output produced in the
-current invocation, stays invocation-scoped until successful adoption, and may
-be discarded on failure. In particular, Enrichment's durable derived output
+current invocation and is invocation-scoped even after acceptance. In
+particular, Enrichment's durable derived output
 continues to use `derived-asset` with its staged artifact and provenance; sharing
 the input descriptor does not make new staged output an existing Vault Asset.
 
@@ -460,7 +460,9 @@ receive the canonical `staged-artifact` descriptor. A writer dropped before
 `finish`, or whose invocation ends, is discarded. The host tracks size and
 keeps output unpublished until finalization succeeds. Completed artifacts stay
 invocation-scoped: plugins may reopen them as streams during that invocation,
-and Core adopts them only when returned by a successful plugin result.
+and unfinished or unaccepted output is discarded at invocation end. Input
+checkpoints only output from a reservation's writer. Enrichment and Broadcast
+continue to adopt descriptors returned by a successful result.
 Enrichment and Broadcast open only Assets granted to their current lifecycle
 invocation, then read them at an offset with optional length using the shared
 byte-range model and canonical stream. Broadcast grants follow Item delivery;
@@ -501,11 +503,21 @@ failed-finalization registration. API verification cannot prove runtime timing,
 process reaping, or filesystem guarantees. This repository implements no Core
 or SDK runtime; end-to-end support requires those consumers to migrate and test.
 
+### 0.20.0 downstream handoff
+
+Select the exact manifest contract before launch. The new Input bindings add
+expectation observations to discovery, a capture request to `acquire`, and
+host callbacks for reconciliation, reservation and custody. Do not route a
+`stashd:plugin@0.19.0` component to these bindings even though both versions
+use RPC v1. Core must qualify durable storage and fence the custody decision;
+the contract suite checks wire shapes and decision traces, not a host's
+physical durability.
+
 ## Shared primitive decisions
 
 `plugin-metadata` and `staged-artifact` remain canonical in `io-host`. Input
-acquisition and Enrichment derived Assets return the shared staged output
-descriptor; Broadcast may return one as an optional local publication
+acquisition checkpoints the shared staged output descriptor; Enrichment
+derived Assets return it, and Broadcast may return one as an optional local publication
 artifact. Collection Export's named inline file result
 has a different transport and stays separate. The `progress-host` interface
 owns the shared `progress` value (`stage` plus an optional `f64` fraction) and

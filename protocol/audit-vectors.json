@@ -1,5 +1,5 @@
 {
-  "contract": "stashd:plugin@0.19.0",
+  "contract": "stashd:plugin@0.20.0",
   "ownership": [
     {"name": "remote-owner-read-drop", "steps": [{"op": "transfer", "from": "host", "to": "plugin", "accepted": true}, {"op": "use", "from": "plugin"}, {"op": "drop", "from": "plugin"}], "owner": "plugin", "live": false, "releases": 1},
     {"name": "rejected-before-acceptance", "steps": [{"op": "transfer", "from": "host", "to": "plugin", "accepted": false}], "owner": "host", "live": true, "releases": 0},

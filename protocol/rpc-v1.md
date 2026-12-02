@@ -243,9 +243,9 @@ previously transferred that handle. A borrowed handle is never separately droppe
 Invocation end is unconditional cleanup: the implementing endpoint releases
 each backing resource exactly once regardless of current handle ownership.
 Each endpoint invalidates every handle, closes streams,
-discards unfinished staged writers, and discards unadopted invocation output.
+discards unfinished staged writers, and discards unaccepted invocation output.
 Garbage collection is not a release mechanism. Staged artifact descriptor
-authority, writer finalization, and all-or-nothing successful-result adoption
+authority, writer finalization, checkpointing, and successful-result adoption
 are specified in [Staged artifact descriptor authority](staging.md).
 
 ## Broadcast collection resource
@@ -312,8 +312,11 @@ The plugin calls `io-host.open-staging-area`, then `staging-area.create` to
 receive an owned `staged-writer`. It makes two `staged-writer.write` calls with
 bounded unsigned-byte arrays and calls `finish`. The result contains a
 `staged-artifact` record (not a resource handle). It drops the writer and
-staging-area handles. Invocation end discards any unfinished writer and any
-completed artifact not accepted from a successful lifecycle result.
+staging-area handles. Input acquisition uses a reservation's `open-writer`
+for output intended for custody, then checkpoints the finished descriptor
+before returning; see [Input acquisition](input-acquisition.md). Invocation
+end discards unfinished and unaccepted output. The staged handles expire
+even when the durable custody decision survives.
 
 ### Helper process and staged output ownership
 
@@ -370,3 +373,11 @@ process-observability gap, addressed by the live helper-process contract in
 `stashd:plugin@0.18.0`; `stashd:plugin@0.19.0` supersedes that frozen target
 with bounded helper polling and observable Core invocation cancellation. Subsequent incompatible contract changes
 require another explicit package identity change.
+
+`stashd:plugin@0.20.0` adds durable Input custody callbacks and changes the
+Input acquisition result and Discovery batch bindings. It retains RPC v1
+framing, method naming, correlation and resource ownership. A host supporting
+both exact package identities selects the appropriate bindings before
+launch. The [published 0.19 contract](https://github.com/Lost-and-Fonds/plugin-api/tree/v0.19.1)
+still uses success-only Input adoption; hello cannot opt an old package
+into the new semantics.
