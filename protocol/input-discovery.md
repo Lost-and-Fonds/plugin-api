@@ -8,6 +8,29 @@ An Input delivers discovered Items only through `input-host.commit-discovery-bat
 
 The host MUST atomically accept every Item in a batch and its progress transition, or accept neither. A successful acknowledgment means both are durable across invocation failure. The host MUST NOT durably store Items separately from the associated continuation or terminal transition. The host MUST enforce the active request's `maximum-items-per-batch`: it MUST reject a batch exceeding that count, a commit outside the active `discover` run, and any commit after that run is terminal. `discovery-commit-error.rejected` is sufficient for these cases. The negotiated RPC frame maximum remains an independent constraint; the producer may send fewer Items to fit it.
 
+### Item-relative expectation observations
+
+The batch also carries `expectations`, which may be empty. Each entry targets
+an exact `item-id` from the same batch or an earlier committed batch in
+this run (including after a lost acknowledgement), and contains a nonempty
+capture basis and a nonempty ordered list
+of [expectation changes](input-acquisition.md). The run binds the source and
+producer namespace; an Item ID is not permission to update any other run
+or acquisition. It is valid to add expectations without re-reporting the
+Item. The total number of changes across all entries MUST NOT exceed the
+positive `maximum-expectation-changes-per-batch` in the request.
+
+The host MUST validate and commit these observations with the Items and
+progress transition or reject the entire batch. The durable acknowledgement
+covers the observations; it does not acknowledge custody or activate an
+acquisition. For one Item and basis, preserve change order across entries
+and acknowledged batches. Invalid targets, limit violations or incompatible
+declarations/closures within that observation stream reject the batch.
+If acquisition has made concurrent incompatible claims, retain the Discovery
+evidence and report the reconciliation conflict; do not advance the bound
+acquisition scope past it or overwrite its accepted state. An Input-wide
+terminal batch does not imply any particular Item-relative seal.
+
 `more(continuation)` accepts a nonterminal batch and durably stores the next run continuation. It leaves the previously completed refresh state unchanged. The host's durable state is authoritative after commit, including when acknowledgment is lost or the plugin subsequently dies. If acceptance fails or acknowledgment is lost, the plugin MUST NOT assume progress advanced or retry on the assumption that it did not; the host may have durably committed the batch.
 
 `finished(exhaustive(refresh-state))` accepts a terminal exhaustive batch, marks the run terminal, clears its continuation, and replaces the completed refresh state with the supplied optional value in the same atomic acceptance. `none` may clear a prior baseline. `finished(partial(deficiencies))` and `finished(indeterminate(diagnostic))` accept terminal coverage claims but MUST leave the previous completed refresh state unchanged. Partial and indeterminate outcomes leave it unchanged. These terminal batches MAY contain zero Items. Every terminal batch's successful acknowledgment is the durable commit point: final Items, terminal status, coverage, and diagnostics/evidence are durable together; only an exhaustive finish changes refresh state.

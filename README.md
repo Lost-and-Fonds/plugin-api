@@ -9,9 +9,21 @@ Provider repositories own provider behavior.
 
 Version changes must preserve the documented compatibility policy.
 
-The current contract is `stashd:plugin@0.18.0`. It describes invocation-scoped
+## Composer distribution
+
+The `v0.19.1` distribution tag packages the exact WIT and protocol artifacts
+from `v0.19.0`. Its Composer version is `0.19.1` (inferred from the Git tag),
+its WIT identity remains `stashd:plugin@0.19.0`, and its transport remains
+RPC v1. The original `v0.19.0` tag declared Composer `0.2.2` and is retained
+unchanged. Composer consumers should declare the GitHub VCS repository in
+their root manifest and require `stashd/plugin-api` at `0.19.1` for those bindings.
+
+The published 0.19 tags retain their success-only Input adoption semantics.
+The changes below apply to the next exact WIT identity, not to those tags.
+
+The contract in this tree is `stashd:plugin@0.20.0`. It describes invocation-scoped
 host capabilities for Input, Broadcast, Enrichment, and Collection Export.
-Version 0.18.0 adds the live helper-process resource and byte-event contract in
+Version 0.19.0 adds bounded helper polling with observable invocation cancellation in
 [`protocol/helper-process.md`](protocol/helper-process.md). Subsequent
 incompatible contract changes require a new exact package identity.
 [RPC v1](protocol/rpc-v1.md) is the canonical wire specification, including
@@ -49,9 +61,11 @@ Input, Broadcast, Enrichment, and Collection Export keep their separate
 interfaces and lifecycles. Input discovery uses bounded, host-acknowledged
 batches with distinct opaque continuation, explicit exhaustive/partial/indeterminate
 coverage, and completed refresh state; see the normative [Input discovery contract](protocol/input-discovery.md).
-Input acquisition separates execution errors from complete or partial preservation
-outcomes, retaining valid artifacts with deficiency diagnostics; see the normative
-[Input preservation and completeness contract](protocol/input-preservation.md). Broadcast
+Input declares Item-relative expectations, reserves a component, writes,
+finishes and checkpoints it. Core acknowledges durable custody before the
+invocation returns. The terminal result contains scope and coverage, and
+no artifacts. A source-compatible Resume can skip accepted components. See
+the normative [Input acquisition contract](protocol/input-acquisition.md). Broadcast
 publishes caller-selected Items through an invocation-scoped bounded collection
 reader and requires EOF before success; bounded invocation-scoped result batches,
 bounded publication reporter batches for filesystem results and destination
@@ -99,12 +113,12 @@ Contract 0.5 added the Enrichment world; contract 0.7 adds shared host-managed
 streaming and staged writing. The package manifest keeps the same shape and
 can select each canonical component world.
 
-Contract 0.8 gives Input credentials one host-managed model across `resolve`,
-`resolve-delegation`, `discover`, and `acquire`. Each call receives named,
+Input credentials use one host-managed model across `resolve`, `discover`,
+and `acquire`. Each call receives named,
 plugin-defined bindings to opaque host credential references. A binding name
 identifies the plugin's configured slot; Core treats both it and the reference
 as opaque. References are not secrets and do not belong in source values,
-options, metadata, or delegation records. The host grants only references
+options, metadata, or source records. The host grants only references
 authorized for that invocation and checks availability when access is opened,
 so a credential revoked after discovery can be unavailable during acquisition.
 
@@ -136,8 +150,8 @@ partial body if transport failed after sending began. Helpers report stdin
 stream failures as `input-failed`, terminate the helper, and close the stream.
 An invocation ending closes any remaining streams and discards unfinished
 staged writers. Completed staged artifacts can be reopened only during their
-own invocation; only artifacts returned by a successful plugin result become
-available to Core.
+own invocation. Input transfers custody by checkpoint; Enrichment and
+Broadcast still use successful-result adoption.
 
 Contract 0.12 extends the canonical `credential-binding` model to potentially
 authenticated Broadcast calls (`publish` and `operation`) and Enrichment
@@ -272,8 +286,8 @@ one preserved-Asset DTO/value type across both worlds rather than converting
 between identical representations.
 
 `staged-artifact` remains separate: it represents output produced in the
-current invocation, stays invocation-scoped until successful adoption, and may
-be discarded on failure. In particular, Enrichment's durable derived output
+current invocation and is invocation-scoped even after acceptance. In
+particular, Enrichment's durable derived output
 continues to use `derived-asset` with its staged artifact and provenance; sharing
 the input descriptor does not make new staged output an existing Vault Asset.
 
@@ -446,7 +460,9 @@ receive the canonical `staged-artifact` descriptor. A writer dropped before
 `finish`, or whose invocation ends, is discarded. The host tracks size and
 keeps output unpublished until finalization succeeds. Completed artifacts stay
 invocation-scoped: plugins may reopen them as streams during that invocation,
-and Core adopts them only when returned by a successful plugin result.
+and unfinished or unaccepted output is discarded at invocation end. Input
+checkpoints only output from a reservation's writer. Enrichment and Broadcast
+continue to adopt descriptors returned by a successful result.
 Enrichment and Broadcast open only Assets granted to their current lifecycle
 invocation, then read them at an offset with optional length using the shared
 byte-range model and canonical stream. Broadcast grants follow Item delivery;
@@ -462,17 +478,46 @@ policy, and generic HTTP errors remain host mediated; redirect behavior and
 credential forwarding are never inherited implicitly from an SDK client.
 
 
-The shared helper capability receives an optional owned byte stream for stdin
-and an optional borrowed staged writer for stdout. The host streams helper
-input and output without exposing a mount or path. A plugin can call a helper
-once for each output stream when a helper produces multiple files, or copy a
-returned byte stream through the same writer API.
+The [helper contract](protocol/helper-process.md) transfers optional owned
+stdin and stdout-writer resources and returns a helper process. Normal exit
+returns the valid writer for finalization; abnormal outcomes discard it.
+Bounded polling distinguishes Core invocation cancellation from plugin helper
+cancellation without concurrent RPC requests.
+
+### 0.19.0 downstream handoff
+
+`stashd:plugin@0.19.0` changes helper polling bindings; RPC remains version 1.
+Core must explicitly support this exact identity, retain sticky invocation
+cancellation state, wake blocked polls on cancellation, encode the new result,
+and preserve output ordering and transferred-resource cleanup. SDKs must update
+bindings and convenience loops for pending/event/end and expose invocation
+cancellation separately from helper terminal status. Accepted transfer failures
+consume handles; failed finalization poisons writers without registering output.
+Both consumers must conform to corrected directional frame limits and canonical
+integer encoding. Hello does not negotiate WIT compatibility: never silently
+interpret a 0.18.0 component with 0.19.0 bindings.
+
+Downstream runtime tests must cover silent-helper cancellation visibility,
+cancellation/output races, startup failure after owned transfers, and atomic
+failed-finalization registration. API verification cannot prove runtime timing,
+process reaping, or filesystem guarantees. This repository implements no Core
+or SDK runtime; end-to-end support requires those consumers to migrate and test.
+
+### 0.20.0 downstream handoff
+
+Select the exact manifest contract before launch. The new Input bindings add
+expectation observations to discovery, a capture request to `acquire`, and
+host callbacks for reconciliation, reservation and custody. Do not route a
+`stashd:plugin@0.19.0` component to these bindings even though both versions
+use RPC v1. Core must qualify durable storage and fence the custody decision;
+the contract suite checks wire shapes and decision traces, not a host's
+physical durability.
 
 ## Shared primitive decisions
 
 `plugin-metadata` and `staged-artifact` remain canonical in `io-host`. Input
-acquisition and Enrichment derived Assets return the shared staged output
-descriptor; Broadcast may return one as an optional local publication
+acquisition checkpoints the shared staged output descriptor; Enrichment
+derived Assets return it, and Broadcast may return one as an optional local publication
 artifact. Collection Export's named inline file result
 has a different transport and stays separate. The `progress-host` interface
 owns the shared `progress` value (`stage` plus an optional `f64` fraction) and
@@ -525,18 +570,24 @@ Core uses opaque IDs and references to connect lifecycle records, byte estimates
 for storage decisions, and staged descriptors to ingest content and calculate
 fixity. It does not infer domain meaning from plugin metadata.
 
-An Input can attach an optional `input-delegation` to a discovered item. It
-contains only the opaque reference another Input should resolve; keeping it on
-the discovered item preserves the discovering Input and item as provenance.
-Core routes the reference by probing installed Inputs through
-`resolve-delegation`. A receiving Input returns its normal `resolved-input` or
-the typed `unsupported` error. Core does not parse references or need a
-provider taxonomy. Package and component IDs identify each Input in a
-delegation chain, while discovered item IDs retain the handoff context, so
-Core can detect repeats or bound a chain later.
+Input sources have one canonical shape: an optional opaque `reference` and
+plugin-defined `values`. A plain discovered reference needs no target-plugin
+schema: `{reference: some(reference), values: []}`. Direct configuration can
+use that identical shape or provide plugin-defined values without a reference.
+An Item's optional `source` requests handling as another Input source; Core
+retains the discovering package/component/Item relationship as provenance.
 
-Core routing and cycle bounds, SDK support for the new field and resolver,
-and provider implementations such as Generic Feeds remain downstream work.
+Core asks installed Inputs `can-resolve(source)`, a cheap deterministic,
+credentialless boolean capability probe, then calls the selected Input's
+`resolve(source, credentials)` with the unchanged source. Resolution is never
+the routing probe and `unsupported` is not a routing signal. The receiving
+Input sees no provenance or separate handoff lifecycle. No provider taxonomy,
+target-plugin ID, or Core interpretation of plugin-defined values is involved.
+No accepting Input means no suitable installed Input; multiple acceptances,
+cycle detection, and hop bounds remain Core policy using retained provenance.
+See [Input source routing](protocol/input-routing.md) for normative semantics,
+RPC shapes, and forcing cases. Core and SDK implementation remain downstream
+work; this working contract change does not change the declared version.
 
 Collection exporters receive generic collection metadata, entries, and options,
 and return a named media artifact or a typed plugin error. Their lifecycle does
@@ -582,7 +633,7 @@ representation. Sensitivity mutations protect JSON/root/duplicate-key and
 non-canonicalization semantics, byte-stream chunk/EOF and progress validity,
 Input size pairs and independent-invocation identity, preserved Asset invocation
 grants, Broadcast delivery timing, authority-before-range validation, and current
-README Broadcast accuracy. It also checks Input delegation, configuration identity,
+README Broadcast accuracy. It also checks canonical Input source routing, configuration identity,
 HTTP credentials and errors, Enrichment revision-aware execution, shared plugin
 error detail, and logging. Historical contract notes retain removed Broadcast
 phase names only as explicitly former/removed behavior.

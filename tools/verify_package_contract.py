@@ -33,6 +33,8 @@ schema_path, vectors_path = map(Path, sys.argv[1:3])
 schema = json.loads(schema_path.read_text(encoding="utf-8"))
 vectors = json.loads(vectors_path.read_text(encoding="utf-8"))
 canonical = vectors["canonical_contract"]
+if canonical != schema.get("x-stashd-contract-package"):
+    raise SystemExit("manifest vectors refer to the wrong contract")
 contract_schema = schema.get("properties", {}).get("contract", {})
 if contract_schema.get("pattern") != r"^stashd:plugin@[0-9]+\.[0-9]+\.[0-9]+$" or "contract" not in schema.get("required", []):
     raise SystemExit("manifest schema does not require the canonical exact contract identity")
@@ -81,7 +83,7 @@ with tempfile.TemporaryDirectory() as temporary_directory:
     else:
         raise SystemExit("malformed canonical manifest JSON unexpectedly parsed")
     duplicate_cases = {
-        "duplicate top-level contract": '{"contract":"stashd:plugin@0.18.0","contract":"stashd:plugin@0.18.0"}',
+        "duplicate top-level contract": '{"contract":"stashd:plugin@0.19.0","contract":"stashd:plugin@0.19.0"}',
         "duplicate top-level components": '{"components":{},"components":{}}',
         "duplicate nested component member": '{"components":{"main":{"world":"input-plugin","world":"broadcast-plugin"}}}',
     }

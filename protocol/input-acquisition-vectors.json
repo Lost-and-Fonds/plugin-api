@@ -1,0 +1,261 @@
+{
+  "contract": "stashd:plugin@0.20.0",
+  "rpc": 1,
+  "wire": [
+    {
+      "method": "input-host.commit-discovery-batch",
+      "params": {"batch": {"items": [], "expectations": [{"item-id": "item-1", "capture-basis": "edition-2", "changes": [{"tag": "declare-asset", "value": {"asset-key": "book", "size": {"tag": "unknown", "value": {"message": "No export size", "evidence": []}}}}]}], "progress": {"tag": "more", "value": {"value": "page-2"}}}},
+      "result": {"ok": null}
+    },
+    {
+      "method": "input-host.update-expectations",
+      "params": {"update": {"base-revision": "1", "capture-basis": null, "changes": [{"tag": "declare-component", "value": {"key": {"asset-key": "book", "component-key": "page-1"}, "exact-bytes": "3"}}], "continuation": "keep"}},
+      "result": {"ok": {"scope-revision": "2", "coverage": null, "capture-basis": "edition-2", "continuation": null}}
+    },
+    {
+      "method": "input-host.update-expectations",
+      "params": {"update": {"base-revision": "2", "capture-basis": null, "changes": [{"tag": "revise-size", "value": {"asset-key": "book", "size": {"tag": "exact", "value": "3"}}}, {"tag": "seal-asset", "value": {"asset-key": "book", "coverage": "complete"}}, {"tag": "seal-scope", "value": "complete"}], "continuation": "clear"}},
+      "result": {"ok": {"scope-revision": "3", "coverage": "complete", "capture-basis": "edition-2", "continuation": null}}
+    },
+    {
+      "method": "input-host.reserve",
+      "params": {"key": {"asset-key": "book", "component-key": "page-1"}},
+      "result": {"ok": {"tag": "reserved", "value": {"reservation": {"$resource": {"type": "stashd:plugin/input-host.acquisition-reservation", "id": "r1"}}, "authorised-bytes": "1"}}}
+    },
+    {
+      "method": "input-host.acquisition-reservation.extend",
+      "params": {"self": {"$resource": {"type": "stashd:plugin/input-host.acquisition-reservation", "id": "r1"}}, "additional-bytes": "2"},
+      "result": {"ok": "3"}
+    },
+    {
+      "method": "input-host.acquisition-reservation.open-writer",
+      "params": {"self": {"$resource": {"type": "stashd:plugin/input-host.acquisition-reservation", "id": "r1"}}, "media-type": "text/plain", "metadata": []},
+      "result": {"ok": {"$resource": {"type": "stashd:plugin/io-host.staged-writer", "id": "w1"}}}
+    },
+    {
+      "method": "io-host.staged-writer.write",
+      "params": {"self": {"$resource": {"type": "stashd:plugin/io-host.staged-writer", "id": "w1"}}, "bytes": [97, 98, 99]},
+      "result": {"ok": null}
+    },
+    {
+      "method": "io-host.staged-writer.finish",
+      "params": {"self": {"$resource": {"type": "stashd:plugin/io-host.staged-writer", "id": "w1"}}},
+      "result": {"ok": {"reference": "a1", "media-type": "text/plain", "size-bytes": "3", "metadata": []}}
+    },
+    {
+      "method": "input-host.acquisition-reservation.checkpoint",
+      "params": {"self": {"$resource": {"type": "stashd:plugin/input-host.acquisition-reservation", "id": "r1"}}, "artifact": {"reference": "a1", "media-type": "text/plain", "size-bytes": "3", "metadata": []}, "continuation": {"tag": "set", "value": "next-page"}},
+      "result": {"ok": {"id": "receipt-1", "asset-id": "asset-1", "key": {"asset-key": "book", "component-key": "page-1"}, "size-bytes": "3", "sha512": "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"}}
+    },
+    {
+      "method": "input-host.acquisition-state",
+      "params": {"cursor": null, "maximum": 1},
+      "result": {"ok": {"position": {"scope-revision": "2", "coverage": null, "capture-basis": "edition-2", "continuation": "next-page"}, "entries": [{"tag": "asset", "value": {"expectation": {"asset-key": "book", "size": {"tag": "estimated", "value": "6"}}, "coverage": null}}], "next": "page-cursor-1"}}
+    },
+    {
+      "method": "input-host.confirm-resume",
+      "params": {"capture-basis": "edition-2", "compatibility": {"tag": "compatible", "value": {"message": "Pinned edition still available", "evidence": []}}},
+      "result": {"ok": null}
+    },
+    {
+      "method": "input-host.confirm-resume",
+      "params": {"capture-basis": "edition-2", "compatibility": {"tag": "changed", "value": {"message": "Upstream now serves a different edition", "evidence": []}}},
+      "result": {"error": "source-incompatible"}
+    },
+    {
+      "method": "input-host.confirm-resume",
+      "params": {"capture-basis": "edition-2", "compatibility": {"tag": "unverifiable", "value": {"message": "The edition cannot be queried", "evidence": []}}},
+      "result": {"error": "source-incompatible"}
+    },
+    {
+      "method": "input-host.reserve",
+      "params": {"key": {"asset-key": "book", "component-key": "page-1"}},
+      "result": {"error": "stale-authority"}
+    },
+    {
+      "method": "input-host.reserve",
+      "params": {"key": {"asset-key": "book", "component-key": "page-1"}},
+      "result": {"ok": {"tag": "already-accepted", "value": {"id": "receipt-1", "asset-id": "asset-1", "key": {"asset-key": "book", "component-key": "page-1"}, "size-bytes": "3", "sha512": "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"}}}
+    },
+    {
+      "method": "input-plugin.acquire",
+      "result": {"ok": {"scope-revision": "3", "outcome": "complete"}}
+    },
+    {
+      "method": "input-plugin.acquire",
+      "result": {"ok": {"scope-revision": "3", "outcome": {"tag": "partial", "value": [{"disposition": "retryable", "diagnostic": {"message": "Page 2 unavailable", "evidence": []}}]}}}
+    },
+    {
+      "method": "input-plugin.acquire",
+      "result": {"ok": {"scope-revision": "3", "outcome": {"tag": "indeterminate", "value": {"message": "Cannot establish crawl boundary", "evidence": []}}}}
+    },
+    {
+      "method": "input-plugin.acquire",
+      "result": {"error": {"tag": "failed", "value": {"message": "Source offline", "retryable": true}}}
+    },
+    {
+      "method": "input-plugin.acquire",
+      "result": {"ok": {"scope-revision": "3", "outcome": "interrupted"}},
+      "valid": false
+    },
+    {
+      "method": "input-host.acquisition-reservation.extend",
+      "params": {"self": {"$resource": {"type": "stashd:plugin/input-host.acquisition-reservation", "id": "r1"}}, "additional-bytes": 2},
+      "result": {"ok": "3"},
+      "valid": false
+    }
+  ],
+  "legacy": {
+    "contract": "stashd:plugin@0.19.0",
+    "supported": ["stashd:plugin@0.19.0", "stashd:plugin@0.20.0"],
+    "legacy-success": {"ok": {"artifacts": [{"reference": "old-stage", "media-type": null, "size-bytes": "3", "metadata": []}], "outcome": "complete"}},
+    "modern-success": {"ok": {"scope-revision": "3", "outcome": "complete"}}
+  },
+  "traces": [
+    {
+      "name": "incremental acceptance and progressive expectations",
+      "steps": [
+        ["declare", ["page-1", 3], "ok"], ["reserve", ["page-1", 3], "reserved"],
+        ["finish", ["page-1", "abc"], "staged"], ["checkpoint", ["A", "page-1", "abc", "next"], "receipt-1"],
+        ["declare", ["page-2", 1], "ok"], ["reserve", ["page-2", 1], "reserved"],
+        ["finish", ["page-2", "x"], "staged"], ["checkpoint", ["A", "page-2", "x", null], "receipt-2"],
+        ["seal", ["complete"], "ok"], ["settle", ["A", "complete"], "complete"]
+      ],
+      "final": {"accepted": 2, "revision": 3, "continuation": null, "settled": "complete"}
+    },
+    {
+      "name": "exact replay leaves later continuation unchanged; conflicting replay rejected",
+      "steps": [
+        ["declare", ["page-1", 3], "ok"], ["reserve", ["page-1", 3], "reserved"],
+        ["finish", ["page-1", "abc"], "staged"], ["checkpoint", ["A", "page-1", "abc", "next"], "receipt-1"],
+        ["continuation", ["later"], "ok"], ["checkpoint", ["A", "page-1", "abc", "next"], "receipt-1"],
+        ["checkpoint", ["A", "page-1", "abc", "different"], "conflict"]
+      ],
+      "final": {"accepted": 1, "revision": 2, "continuation": "later", "settled": null}
+    },
+    {
+      "name": "lost ACK, replacement confirms source, stale caller denied",
+      "steps": [
+        ["declare", ["page-1", 3], "ok"], ["declare", ["page-2", 1], "ok"], ["reserve", ["page-1", 3], "reserved"],
+        ["finish", ["page-1", "abc"], "staged"], ["checkpoint-lost", ["A", "page-1", "abc", "next"], "reply-lost"],
+        ["activate", ["B"], "ok"], ["lookup", ["page-1"], "receipt-1"],
+        ["checkpoint", ["A", "page-1", "abc", "next"], "stale-authority"],
+        ["reserve", ["page-2", 1], "resume-required"], ["confirm", ["compatible"], "ok"],
+        ["reserve", ["page-1", 3], "receipt-1"]
+      ],
+      "final": {"accepted": 1, "revision": 2, "continuation": "next", "settled": null}
+    },
+    {
+      "name": "acceptance wins cancellation",
+      "steps": [
+        ["declare", ["page-1", 1], "ok"], ["reserve", ["page-1", 1], "reserved"],
+        ["finish", ["page-1", "x"], "staged"], ["checkpoint", ["A", "page-1", "x", "next"], "receipt-1"],
+        ["cancel", [], "ok"], ["checkpoint", ["A", "page-1", "x", "next"], "cancelled"]
+      ],
+      "final": {"accepted": 1, "revision": 1, "continuation": "next", "settled": null}
+    },
+    {
+      "name": "cancellation wins acceptance",
+      "steps": [
+        ["declare", ["page-1", 1], "ok"], ["reserve", ["page-1", 1], "reserved"],
+        ["finish", ["page-1", "x"], "staged"], ["cancel", [], "ok"],
+        ["checkpoint", ["A", "page-1", "x", "next"], "cancelled"]
+      ],
+      "final": {"accepted": 0, "revision": 1, "continuation": null, "settled": null}
+    },
+    {
+      "name": "unknown size uses grants and failed writes cannot be checkpointed",
+      "steps": [
+        ["declare", ["page-1", null], "ok"], ["reserve", ["page-1", 1], "reserved"],
+        ["extend", ["page-1", 2, 3], "ok"], ["extend", ["page-1", 1, 3], "capacity"],
+        ["write", ["page-1", "ab"], "ok"], ["write", ["page-1", "cd"], "denied"],
+        ["finish", ["page-1", ""], "writer-failed"]
+      ],
+      "final": {"accepted": 0, "revision": 1, "continuation": null, "settled": null}
+    },
+    {
+      "name": "source drift and unverifiable Resume protect old receipts",
+      "steps": [
+        ["declare", ["page-1", 1], "ok"], ["reserve", ["page-1", 1], "reserved"],
+        ["finish", ["page-1", "x"], "staged"], ["checkpoint", ["A", "page-1", "x", "next"], "receipt-1"],
+        ["activate", ["B"], "ok"], ["confirm", ["changed"], "source-incompatible"], ["reserve", ["page-1", 1], "source-incompatible"],
+        ["activate", ["C"], "ok"], ["confirm", ["unverifiable"], "source-incompatible"], ["settle", ["C", "complete"], "source-incompatible"]
+      ],
+      "final": {"accepted": 1, "revision": 1, "continuation": "next", "settled": null}
+    },
+    {
+      "name": "namespace isolation and conflicting component declaration",
+      "steps": [
+        ["declare", ["page-1", 1], "ok"], ["declare", ["page-1", 2], "conflict"],
+        ["reserve", ["page-1", 1], "reserved"],
+        ["finish", ["page-1", "x"], "staged"], ["checkpoint", ["A", "page-1", "x", null], "receipt-1"],
+        ["lookup", ["page-1", "other-namespace"], "denied"], ["declare", ["../page-1", 1], "protocol-failure"]
+      ],
+      "final": {"accepted": 1, "revision": 1, "continuation": null, "settled": null}
+    },
+    {
+      "name": "partial settlement with a known gap and no adopted staging",
+      "steps": [
+        ["declare", ["page-1", 1], "ok"], ["reserve", ["page-1", 1], "reserved"], ["finish", ["page-1", "x"], "staged"],
+        ["seal", ["complete"], "ok"], ["settle", ["A", "partial"], "partial"]
+      ],
+      "final": {"accepted": 0, "revision": 2, "continuation": null, "settled": "partial"}
+    },
+    {
+      "name": "indeterminate settlement despite all known material being accepted",
+      "steps": [
+        ["declare", ["page-1", 1], "ok"], ["reserve", ["page-1", 1], "reserved"],
+        ["finish", ["page-1", "x"], "staged"], ["checkpoint", ["A", "page-1", "x", null], "receipt-1"],
+        ["seal", ["indeterminate"], "ok"], ["settle", ["A", "indeterminate"], "indeterminate"]
+      ],
+      "final": {"accepted": 1, "revision": 2, "continuation": null, "settled": "indeterminate"}
+    },
+    {
+      "name": "every known component accepted but Attempt interrupted",
+      "steps": [
+        ["declare", ["page-1", 1], "ok"], ["reserve", ["page-1", 1], "reserved"],
+        ["finish", ["page-1", "x"], "staged"], ["checkpoint", ["A", "page-1", "x", "next"], "receipt-1"],
+        ["interrupt", [], "interrupted"]
+      ],
+      "final": {"accepted": 1, "revision": 1, "continuation": "next", "settled": null}
+    },
+    {
+      "name": "open scope rejects a complete claim despite all known material being accepted",
+      "steps": [
+        ["declare", ["page-1", 1], "ok"], ["reserve", ["page-1", 1], "reserved"],
+        ["finish", ["page-1", "x"], "staged"], ["checkpoint", ["A", "page-1", "x", "next"], "receipt-1"],
+        ["settle", ["A", "complete"], "protocol-failure"]
+      ],
+      "final": {"accepted": 1, "revision": 1, "continuation": "next", "settled": null}
+    },
+    {
+      "name": "settlement survives lost notification",
+      "steps": [
+        ["declare", ["page-1", 1], "ok"], ["reserve", ["page-1", 1], "reserved"],
+        ["finish", ["page-1", "x"], "staged"], ["checkpoint", ["A", "page-1", "x", "next"], "receipt-1"],
+        ["seal", ["complete"], "ok"], ["settle-lost", ["A", "complete"], "reply-lost"],
+        ["activate", ["B"], "closed"]
+      ],
+      "final": {"accepted": 1, "revision": 2, "continuation": null, "settled": "complete"}
+    },
+    {
+      "name": "finished but unaccepted bytes cannot advance continuation",
+      "steps": [
+        ["declare", ["page-1", 3], "ok"], ["reserve", ["page-1", 3], "reserved"],
+        ["finish", ["page-1", "ab"], "staged"], ["checkpoint", ["A", "page-1", "ab", "next"], "conflict"],
+        ["activate", ["B"], "ok"], ["lookup", ["page-1"], "missing"]
+      ],
+      "final": {"accepted": 0, "revision": 1, "continuation": null, "settled": null}
+    },
+    {
+      "name": "sealed expectations and terminal result revision are immutable",
+      "steps": [
+        ["declare", ["page-1", 1], "ok"], ["reserve", ["page-1", 1], "reserved"],
+        ["finish", ["page-1", "x"], "staged"], ["checkpoint", ["A", "page-1", "x", null], "receipt-1"],
+        ["seal", ["complete"], "ok"], ["declare", ["page-2", 1], "closed"],
+        ["settle", ["A", "complete", 1], "protocol-failure"]
+      ],
+      "final": {"accepted": 1, "revision": 2, "continuation": null, "settled": null}
+    }
+  ]
+}

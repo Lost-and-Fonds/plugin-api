@@ -3,6 +3,5 @@
   "description": "The language-neutral contract for native Stashd plugins",
   "type": "library",
   "license": "MIT",
-  "version": "0.2.2",
   "autoload": {}
 }

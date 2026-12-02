@@ -59,9 +59,26 @@ def contract(candidate: dict, filename: str) -> dict:
     return next(item for item in candidate["contracts"] if item["file"] == filename)
 
 
+expected_diagnostics = json.loads(Path(__file__).with_name("sensitivity-diagnostics.json").read_text())
+
+
+def check_rejection(result, name):
+    expected = expected_diagnostics[name]
+    if result.returncode != 1 or result.stderr.strip() != expected or "Traceback" in result.stderr:
+        raise SystemExit(f"wrong rejection for {name}: {result.returncode}\n{result.stdout}{result.stderr}")
+
+
+baseline_env = {key: value for key, value in os.environ.items() if not key.startswith("STASHD_")}
+os.environ.clear()
+os.environ.update(baseline_env)
+subprocess.run([sys.executable, str(verifier), str(schema_path), str(package_schema_path)], check=True, env=baseline_env)
+
+
 def expect_rejected(name: str, mutate) -> None:
     candidate = copy.deepcopy(schema)
     mutate(candidate)
+    if candidate == schema:
+        raise SystemExit(f"mutation did not apply: {name}")
     with tempfile.TemporaryDirectory(prefix="stashd-contract-sensitivity-") as temp:
         candidate_path = Path(temp) / "wit-schema.json"
         candidate_path.write_text(json.dumps(candidate), encoding="utf-8")
@@ -71,8 +88,7 @@ def expect_rejected(name: str, mutate) -> None:
             text=True,
             check=False,
         )
-    if result.returncode == 0:
-        raise SystemExit(f"semantic verifier accepted the {name} regression")
+    check_rejection(result, name)
     print(f"sensitivity check caught {name}")
 
 
@@ -90,34 +106,19 @@ def expect_staging_rule_rejected(name: str, weakened_rule: str) -> None:
             check=False,
             env={**os.environ, "STASHD_STAGING_SPEC": str(candidate_path)},
         )
-    if result.returncode == 0:
-        raise SystemExit(f"semantic verifier accepted the {name} regression")
+    check_rejection(result, name)
     print(f"sensitivity check caught {name}")
 
 
-def expect_staging_adoption_position_rejected(name: str, position: str) -> None:
-    candidate = staging_text.replace(position, "", 1)
-    if candidate == staging_text:
-        raise SystemExit(f"staging sensitivity mutation could not locate {name}")
-    with tempfile.TemporaryDirectory(prefix="stashd-staging-sensitivity-") as temp:
-        candidate_path = Path(temp) / "staging.md"
-        candidate_path.write_text(candidate, encoding="utf-8")
-        result = subprocess.run(
-            [sys.executable, str(verifier), str(schema_path), str(package_schema_path)],
-            capture_output=True,
-            text=True,
-            check=False,
-            env={**os.environ, "STASHD_STAGING_SPEC": str(candidate_path)},
-        )
-    if result.returncode == 0:
-        raise SystemExit(f"semantic verifier accepted the {name} regression")
-    print(f"sensitivity check caught {name}")
+expect_staging_adoption_position_rejected = expect_staging_rule_rejected
 
 
 def expect_package_schema_rejected(name: str, mutate) -> None:
     candidate = copy.deepcopy(schema)
     package_candidate = copy.deepcopy(package_schema)
     mutate(package_candidate)
+    if package_candidate == package_schema:
+        raise SystemExit(f"mutation did not apply: {name}")
     with tempfile.TemporaryDirectory(prefix="stashd-contract-sensitivity-") as temp:
         candidate_path = Path(temp) / "wit-schema.json"
         package_candidate_path = Path(temp) / "plugin-package.schema.json"
@@ -129,14 +130,13 @@ def expect_package_schema_rejected(name: str, mutate) -> None:
             text=True,
             check=False,
         )
-    if result.returncode == 0:
-        raise SystemExit(f"semantic verifier accepted the {name} regression")
+    check_rejection(result, name)
     print(f"sensitivity check caught {name}")
 
 
 def add_provider_field(candidate: dict) -> None:
     interface = input_interface(candidate, "input-host")
-    interface["records"]["input-delegation"]["fields"].append(
+    interface["records"]["source"]["fields"].append(
         {"name": "provider", "type": {"kind": "scalar", "name": "string"}}
     )
 
@@ -144,14 +144,63 @@ def add_provider_field(candidate: dict) -> None:
 def remove_discovery_boundary(candidate: dict) -> None:
     interface = input_interface(candidate, "input-host")
     interface["records"]["discovered-item"]["fields"] = [
-        field for field in interface["records"]["discovered-item"]["fields"] if field["name"] != "delegation"
+        field for field in interface["records"]["discovered-item"]["fields"] if field["name"] != "source"
     ]
 
 
 def replace_resolver_type_with_string(candidate: dict) -> None:
     interface = input_interface(candidate, "input-plugin")
-    resolver = next(function for function in interface["functions"] if function["name"] == "resolve-delegation")
+    resolver = next(function for function in interface["functions"] if function["name"] == "resolve")
     resolver["arguments"][0]["type"] = {"kind": "scalar", "name": "string"}
+
+
+def remove_source_probe(candidate: dict) -> None:
+    plugin = input_interface(candidate, "input-plugin")
+    plugin["functions"] = [function for function in plugin["functions"] if function["name"] != "can-resolve"]
+
+
+def source_probe(candidate: dict) -> dict:
+    return next(function for function in input_interface(candidate, "input-plugin")["functions"] if function["name"] == "can-resolve")
+
+
+def resolve_from_probe(candidate: dict) -> None:
+    source_probe(candidate)["result"] = {"kind": "result", "ok": {"kind": "named", "name": "resolved-input"}, "error": {"kind": "named", "name": "plugin-error"}}
+
+
+def credentialed_probe(candidate: dict) -> None:
+    source_probe(candidate)["arguments"].append({"name": "credentials", "type": {"kind": "list", "value": {"kind": "named", "name": "credential-binding"}}})
+
+
+def raw_probe(candidate: dict) -> None:
+    source_probe(candidate)["arguments"][0]["type"] = {"kind": "scalar", "name": "string"}
+
+
+def restore_delegation_resolver(candidate: dict) -> None:
+    plugin = input_interface(candidate, "input-plugin")
+    resolver = copy.deepcopy(next(function for function in plugin["functions"] if function["name"] == "resolve"))
+    resolver["name"] = "resolve-delegation"
+    resolver["arguments"][0] = {"name": "delegation", "type": {"kind": "named", "name": "input-delegation"}}
+    plugin["functions"].append(resolver)
+
+
+def restore_delegation_record(candidate: dict) -> None:
+    input_interface(candidate, "input-host")["records"]["input-delegation"] = {"fields": [{"name": "reference", "type": {"kind": "scalar", "name": "string"}}]}
+
+
+def restore_delegation_field(candidate: dict) -> None:
+    item = input_interface(candidate, "input-host")["records"]["discovered-item"]
+    field = next(field for field in item["fields"] if field["name"] == "source")
+    field.update({"name": "delegation", "type": {"kind": "option", "value": {"kind": "named", "name": "input-delegation"}}})
+
+
+def remove_source_reference(candidate: dict) -> None:
+    record = input_interface(candidate, "input-host")["records"]["source"]
+    record["fields"] = [field for field in record["fields"] if field["name"] != "reference"]
+
+
+def remove_source_values(candidate: dict) -> None:
+    record = input_interface(candidate, "input-host")["records"]["source"]
+    record["fields"] = [field for field in record["fields"] if field["name"] != "values"]
 
 
 def inline_http_body(candidate: dict) -> None:
@@ -426,7 +475,7 @@ def leak_host_path_into_staging(candidate: dict) -> None:
 
 def remove_early_credential_access(candidate: dict) -> None:
     interface = input_interface(candidate, "input-plugin")
-    for function_name in ("resolve", "resolve-delegation", "discover"):
+    for function_name in ("resolve", "discover"):
         function = next(function for function in interface["functions"] if function["name"] == function_name)
         function["arguments"] = [argument for argument in function["arguments"] if argument["name"] != "credentials"]
 
@@ -440,7 +489,7 @@ def remove_helper_credential_mediation(candidate: dict) -> None:
 
 
 def embed_secret_in_source(candidate: dict) -> None:
-    record = input_interface(candidate, "input-plugin")["records"]["source-value"]
+    record = input_interface(candidate, "input-host")["records"]["source-value"]
     record["fields"].append({"name": "password", "type": {"kind": "scalar", "name": "string"}})
 
 
@@ -454,8 +503,8 @@ def embed_secret_in_metadata(candidate: dict) -> None:
     record["fields"].append({"name": "secret", "type": {"kind": "scalar", "name": "string"}})
 
 
-def embed_secret_in_delegation(candidate: dict) -> None:
-    record = input_interface(candidate, "input-host")["records"]["input-delegation"]
+def embed_secret_in_source_record(candidate: dict) -> None:
+    record = input_interface(candidate, "input-host")["records"]["source"]
     record["fields"].append({"name": "credential", "type": {"kind": "scalar", "name": "string"}})
 
 
@@ -714,13 +763,13 @@ def restore_raw_acquisition_credentials(candidate: dict) -> None:
     }
 
 
-expect_staging_adoption_position_rejected("Input adoption path becomes implicit", "- Input: successful `input-plugin.acquire` adopts `acquisition-result.artifacts[]`; each entry is a `staged-artifact`.\n")
+expect_staging_adoption_position_rejected("Input adoption path becomes implicit", "- Input: `input-plugin.acquire` returns no staged artifacts. Only `acquisition-reservation.checkpoint` accepts custody; see [Input acquisition](input-acquisition.md).\n")
 expect_staging_adoption_position_rejected("Enrichment adoption path becomes implicit", "- Enrichment: successful `enrichment-plugin.enrich` adopts `enrichment-result.assets[].artifact`; each `derived-asset.artifact` is a `staged-artifact`.\n")
 expect_staging_adoption_position_rejected("Broadcast adoption path becomes implicit", "- Broadcast: successful `broadcast-plugin.publish` adopts `publication.artifact` when that optional value is `some`.\n")
 expect_staging_adoption_position_rejected("Collection Export staged adoption is claimed", "- Collection Export does not use or adopt `staged-artifact`; its output transport remains separate and is outside this staging contract.\n")
 expect_staging_rule_rejected("plugin-authored size becomes authoritative", "The host computes `size-bytes` from bytes successfully written. It is factual host-observed state and the plugin cannot author or override it.")
-expect_staging_rule_rejected("media type mutable after finish", "`media-type` and `metadata` originate in `staging-area.create`; the host records the exact WIT values supplied and freezes them into the canonical descriptor at successful finish.")
-expect_staging_rule_rejected("metadata mutable after finish", "`media-type` and `metadata` originate in `staging-area.create`; the host records the exact WIT values supplied and freezes them into the canonical descriptor at successful finish.")
+expect_staging_rule_rejected("media type mutable after finish", "`media-type` and `metadata` originate in `staging-area.create` or Input's `acquisition-reservation.open-writer`; the host records the exact WIT values supplied and freezes them into the canonical descriptor at successful finish.")
+expect_staging_rule_rejected("metadata mutable after finish", "`media-type` and `metadata` originate in `staging-area.create` or Input's `acquisition-reservation.open-writer`; the host records the exact WIT values supplied and freezes them into the canonical descriptor at successful finish.")
 expect_staging_rule_rejected("forged reference reopened", "Unknown, fabricated, stale, or other-invocation references return `stream-error.missing`.")
 expect_staging_rule_rejected("old invocation reference reused", "A descriptor from an earlier invocation is never resolved against that invocation, durable Vault storage, another component/process, or another artifact with coincidentally similar fields.")
 expect_staging_rule_rejected("descriptor matching ignores non-reference fields", "A plugin MAY copy a descriptor value. Any operation accepting one MUST resolve its reference in the current invocation's completed-artifact registry and compare the entire supplied descriptor against the canonical descriptor: `reference`, `media-type`, `size-bytes`, and `metadata`.")
@@ -728,15 +777,24 @@ expect_staging_rule_rejected("write errors do not poison writer", "because it re
 expect_staging_rule_rejected("poisoned writer can recover", "A POISONED writer cannot recover or produce an artifact.")
 expect_staging_rule_rejected("second finish creates another artifact", "FINISHED is terminal: subsequent `write` and second `finish` calls fail deterministically with `staging-error.failed(...)`.")
 expect_staging_rule_rejected("write after finish allowed", "FINISHED is terminal: subsequent `write` and second `finish` calls fail deterministically with `staging-error.failed(...)`.")
-expect_staging_rule_rejected("dropping finished writer deletes artifact", "Dropping a FINISHED writer releases only the writer resource handle. Its completed artifact remains registered and usable for the rest of the invocation, including reopening and successful lifecycle-result adoption.")
+expect_staging_rule_rejected("dropping finished writer deletes artifact", "Dropping a FINISHED writer releases only the writer resource handle. Its completed artifact remains registered and usable for the rest of the invocation, including reopening, Input checkpointing with its live reservation, or lifecycle-result adoption where supported.")
 expect_staging_rule_rejected("lifecycle result adopts altered descriptor", "Each adoption candidate MUST have been successfully finished in this invocation, resolve to a currently registered staged artifact, and exactly match its canonical host-issued descriptor.")
 expect_staging_rule_rejected("invalid result partially adopts outputs", "The host MUST reject the entire result, adopt none of its staged artifacts, fail the invocation, and clean/discard invocation-scoped staging according to existing failure rules. It MUST NOT partially accept valid descriptors from an invalid result.")
 expect_staging_rule_rejected("duplicate reference silently adopted", "The same canonical reference MUST NOT occur more than once among adoption candidates in one successful result. A duplicate is a contract violation: reject the whole result, adopt none, and do not silently deduplicate or create multiple durable outputs.")
-expect_staging_rule_rejected("unreturned completed output automatically durable", "Completed staged artifacts not returned for adoption remain temporary and are discarded at invocation end, even if opened as HTTP/helper input. Finish alone does not make output durable.")
+expect_staging_rule_rejected("unreturned completed output automatically durable", "Completed staged artifacts that were neither checkpointed by Input nor returned for adoption by Enrichment or Broadcast remain temporary and are discarded at invocation end, even if opened as HTTP/helper input. Finish alone does not make output durable.")
 
-expect_rejected("provider-specific delegation", add_provider_field)
-expect_rejected("loss of the discovered-item delegation boundary", remove_discovery_boundary)
-expect_rejected("raw-string receiving boundary", replace_resolver_type_with_string)
+expect_rejected("provider-specific source", add_provider_field)
+expect_rejected("loss of the discovered-item source boundary", remove_discovery_boundary)
+expect_rejected("raw-string resolution boundary", replace_resolver_type_with_string)
+expect_rejected("missing capability probe", remove_source_probe)
+expect_rejected("resolution result used for routing", resolve_from_probe)
+expect_rejected("credentials required by capability probe", credentialed_probe)
+expect_rejected("different probe and resolution source types", raw_probe)
+expect_rejected("legacy delegation lifecycle", restore_delegation_resolver)
+expect_rejected("legacy delegation type", restore_delegation_record)
+expect_rejected("raw discovered delegation wire shape", restore_delegation_field)
+expect_rejected("source without generic discovered reference", remove_source_reference)
+expect_rejected("source without plugin-defined values", remove_source_values)
 expect_rejected("inline-only HTTP request body", inline_http_body)
 expect_rejected("inline-only HTTP response body", inline_broadcast_http_body)
 expect_rejected("missing staged output writer", remove_staged_writer)
@@ -751,7 +809,7 @@ expect_rejected("helper without host-mediated credentials", remove_helper_creden
 expect_rejected("raw password embedded in source values", embed_secret_in_source)
 expect_rejected("raw token embedded in Input options", embed_secret_in_option)
 expect_rejected("secret embedded in metadata", embed_secret_in_metadata)
-expect_rejected("credential embedded in delegation records", embed_secret_in_delegation)
+expect_rejected("credential embedded in canonical source", embed_secret_in_source_record)
 expect_rejected("secret embedded in opaque credential configuration", embed_secret_in_credential_configuration)
 expect_rejected("legacy raw acquisition credential model", restore_raw_acquisition_credentials)
 expect_rejected("Enrichment without explicit invocation configuration", remove_enrichment_configuration)
@@ -907,7 +965,7 @@ def add_provider_pagination_field(candidate: dict) -> None:
     )
 
 
-expect_rejected("acquisition artifacts without preservation outcome", remove_acquisition_outcome)
+expect_rejected("acquisition without preservation outcome", remove_acquisition_outcome)
 expect_rejected("partial preservation encoded as execution error", encode_partial_as_execution_error)
 expect_rejected("overall retryable bit duplicating deficiencies", add_overall_retryable)
 expect_rejected("provider-specific missing-resource protocol field", add_domain_missing_resource_field)
@@ -965,8 +1023,7 @@ def verify_enrichment_capability_semantics() -> None:
                 capture_output=True, text=True, check=False,
                 env={**os.environ, "STASHD_ENRICHMENT_SPEC": str(candidate_path)},
             )
-        if result.returncode == 0:
-            raise SystemExit(f"semantic verifier accepted weakened Enrichment capability semantics: {original}")
+        check_rejection(result, (f"sensitivity check caught weakened Enrichment capability semantics: {original}").removeprefix("sensitivity check caught "))
         print(f"sensitivity check caught weakened Enrichment capability semantics: {original}")
 
 
@@ -984,8 +1041,7 @@ def expect_document_semantic_rejected(name: str, env_key: str, path: Path, mutat
                 capture_output=True, text=True, check=False,
                 env={**os.environ, env_key: str(candidate)},
             )
-        if result.returncode == 0:
-            raise SystemExit(f"semantic verifier accepted weakened {name} semantics: {original}")
+        check_rejection(result, (f"sensitivity check caught weakened {name} semantics: {original}").removeprefix("sensitivity check caught "))
         print(f"sensitivity check caught weakened {name} semantics: {original}")
 
 
@@ -1014,8 +1070,7 @@ def verify_preserved_asset_grant_semantics() -> None:
                 capture_output=True, text=True, check=False,
                 env={**os.environ, "STASHD_PRESERVED_ASSET_GRANTS_SPEC": str(candidate)},
             )
-        if result.returncode == 0:
-            raise SystemExit(f"grant verifier accepted weakened semantics: {original}")
+        check_rejection(result, (f"sensitivity check caught weakened preserved Asset grant semantics: {original}").removeprefix("sensitivity check caught "))
         print(f"sensitivity check caught weakened preserved Asset grant semantics: {original}")
 
 
@@ -1043,8 +1098,7 @@ def verify_byte_range_semantics() -> None:
             )
         finally:
             document.write_text(text, encoding="utf-8")
-        if result.returncode == 0:
-            raise SystemExit(f"byte-range verifier accepted weakened semantics: {original}")
+        check_rejection(result, (f"sensitivity check caught weakened byte-range semantics: {original}").removeprefix("sensitivity check caught "))
         print(f"sensitivity check caught weakened byte-range semantics: {original}")
 
 
@@ -1146,9 +1200,43 @@ def verify_preservation_semantics() -> None:
             )
         finally:
             document.write_text(text, encoding="utf-8")
-        if result.returncode == 0:
-            raise SystemExit(f"semantic verifier accepted weakened preservation semantics: {original}")
+        check_rejection(result, (f"sensitivity check caught weakened preservation semantics: {original}").removeprefix("sensitivity check caught "))
         print(f"sensitivity check caught weakened preservation semantics: {original}")
+
+
+def verify_input_routing_semantics() -> None:
+    document = Path(__file__).resolve().parents[1] / "protocol" / "input-routing.md"
+    text = document.read_text(encoding="utf-8")
+    rules = (
+        "It MUST be cheap, deterministic for the same source and immutable plugin configuration/package, and independent of mutable process-local state.",
+        "It MUST NOT resolve the source, mutate host/plugin state, perform network discovery or other expensive discovery, require/access credentials, create resources, stage data, call helpers, or perform acquisition.",
+        "It MUST NOT call imported host capabilities.",
+        "Core MUST NOT run normal resolution as a capability probe.",
+        "Core MUST NOT use it to probe/fall through to another Input.",
+        "Core MUST pass the same canonical source value unchanged",
+        "Core MUST NOT interpret plugin-defined source values or convert references into plugin-specific configuration.",
+        "An upstream Input MUST NOT identify a target plugin",
+        "The receiving Input MUST NOT require source provenance or a separate delegated-source path.",
+        "Core MUST preserve the discovering relationship even if routing fails or the downstream Input already exists.",
+        "Provenance MUST remain Core-owned and MUST NOT be injected into B's source or resolution request.",
+        "Cycle/repeat detection and hop limits remain Core policy using package/component/Item provenance",
+    )
+    for rule in rules:
+        if rule not in text:
+            raise SystemExit(f"routing sensitivity mutation did not apply: {rule}")
+        document.write_text(text.replace(rule, "Removed routing invariant."), encoding="utf-8")
+        try:
+            result = subprocess.run(
+                [sys.executable, str(verifier), str(schema_path), str(package_schema_path)],
+                capture_output=True, text=True, check=False,
+            )
+        finally:
+            document.write_text(text, encoding="utf-8")
+        check_rejection(result, (f"sensitivity check caught weakened Input routing: {rule}").removeprefix("sensitivity check caught "))
+        print(f"sensitivity check caught weakened Input routing: {rule}")
+
+
+verify_input_routing_semantics()
 
 
 def verify_terminal_commit_authority() -> None:
@@ -1165,8 +1253,7 @@ def verify_terminal_commit_authority() -> None:
         )
     finally:
         document.write_text(text, encoding="utf-8")
-    if result.returncode == 0:
-        raise SystemExit("semantic verifier accepted missing terminal commit-point semantics")
+    check_rejection(result, ("sensitivity check caught missing terminal commit-point semantics").removeprefix("sensitivity check caught "))
     print("sensitivity check caught missing terminal commit-point semantics")
 
 
@@ -1192,8 +1279,7 @@ def verify_broadcast_collection_semantics() -> None:
             )
         finally:
             document.write_text(text, encoding="utf-8")
-        if result.returncode == 0:
-            raise SystemExit(f"semantic verifier accepted weakened Broadcast collection semantics: {original}")
+        check_rejection(result, (f"sensitivity check caught weakened Broadcast collection semantics: {original}").removeprefix("sensitivity check caught "))
         print(f"sensitivity check caught weakened Broadcast collection semantics: {original}")
 
 
@@ -1226,8 +1312,7 @@ def verify_component_execution_semantics() -> None:
             )
         finally:
             document.write_text(text, encoding="utf-8")
-        if result.returncode == 0:
-            raise SystemExit(f"semantic verifier accepted weakened component execution semantics: {original}")
+        check_rejection(result, (f"sensitivity check caught weakened component execution semantics: {original}").removeprefix("sensitivity check caught "))
         print(f"sensitivity check caught weakened component execution semantics: {original}")
 
 
@@ -1247,8 +1332,7 @@ def verify_shared_component_identity_semantics() -> None:
         )
     finally:
         document.write_text(text, encoding="utf-8")
-    if result.returncode == 0:
-        raise SystemExit("semantic verifier accepted same-world dependence on implicit component identity")
+    check_rejection(result, ("sensitivity check caught implicit same-world component identity").removeprefix("sensitivity check caught "))
     print("sensitivity check caught implicit same-world component identity")
 
 
@@ -1268,8 +1352,7 @@ def verify_rpc_response_envelope_semantics() -> None:
         )
     finally:
         document.write_text(text, encoding="utf-8")
-    if result.returncode == 0:
-        raise SystemExit("RPC verifier accepted a restored top-level response error")
+    check_rejection(result, ("sensitivity check caught top-level RPC response error permitted").removeprefix("sensitivity check caught "))
     print("sensitivity check caught top-level RPC response error permitted")
 
 
@@ -1289,8 +1372,7 @@ def verify_rpc_duplicate_member_semantics() -> None:
         )
     finally:
         document.write_text(text, encoding="utf-8")
-    if result.returncode == 0:
-        raise SystemExit("RPC verifier accepted weakened duplicate-member semantics")
+    check_rejection(result, ("sensitivity check caught weakened RPC duplicate-member semantics").removeprefix("sensitivity check caught "))
     print("sensitivity check caught weakened RPC duplicate-member semantics")
 
 
@@ -1317,8 +1399,7 @@ def verify_frame_negotiation_semantics() -> None:
             )
         finally:
             document.write_text(text, encoding="utf-8")
-        if result.returncode == 0:
-            raise SystemExit(f"RPC verifier accepted weakened frame negotiation semantics: {original}")
+        check_rejection(result, (f"sensitivity check caught weakened frame negotiation: {original}").removeprefix("sensitivity check caught "))
         print(f"sensitivity check caught weakened frame negotiation: {original}")
 
 

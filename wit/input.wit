@@ -1,7 +1,7 @@
-package stashd:plugin@0.18.0;
+package stashd:plugin@0.20.0;
 
 interface input-host {
-    use io-host.{credential-reference, plugin-metadata};
+    use io-host.{credential-reference, plugin-metadata, staged-artifact, staged-writer};
 
     variant credential-error {
         denied,
@@ -19,11 +19,20 @@ interface input-host {
     /// `unavailable` remain distinct.
     open-credential: func(reference: credential-reference) -> result<credential-access, credential-error>;
 
-    /// An opaque reference for another Input to resolve. The host retains the
-    /// discovered item as the source of this handoff and does not inspect the
-    /// reference's format or meaning.
-    record input-delegation {
-        reference: string,
+    variant option-value {
+        boolean(bool),
+        number(s64),
+        text(string),
+    }
+
+    record source-value {
+        key: string,
+        value: option-value,
+    }
+
+    record source {
+        reference: option<string>,
+        values: list<source-value>,
     }
 
     /// The complete Item, especially stable `id` and opaque `reference`,
@@ -34,7 +43,7 @@ interface input-host {
     record discovered-item {
         id: string,
         reference: string,
-        delegation: option<input-delegation>,
+        source: option<source>,
         size-bytes: option<u64>,
         size-estimated: bool,
         metadata: list<plugin-metadata>,
@@ -88,6 +97,7 @@ interface input-host {
 
     record discovery-batch {
         items: list<discovered-item>,
+        expectations: list<discovered-expectations>,
         progress: discovery-progress,
     }
 
@@ -95,29 +105,155 @@ interface input-host {
         rejected,
     }
 
-    /// MUST atomically accept every Item and its progress transition. Success means
-    /// both survive invocation failure. The host MUST enforce the active request's
+    /// MUST atomically accept Items, expectation observations and their progress transition.
+    /// Success means all survive invocation failure. The host MUST enforce the active request's
     /// maximum, reject commits outside an active run and after terminal completion,
     /// and retain committed state even if acknowledgment is lost. Terminal success
     /// is the run's durable commit point; later errors MUST NOT roll it back.
     commit-discovery-batch: func(batch: discovery-batch) -> result<_, discovery-commit-error>;
+
+    // Acquisition authority, replay and settlement: protocol/input-acquisition.md.
+    variant expected-size {
+        exact(u64),
+        estimated(u64),
+        unknown(outcome-diagnostic),
+    }
+
+    record asset-expectation {
+        asset-key: string,
+        size: expected-size,
+    }
+
+    record component-key {
+        asset-key: string,
+        component-key: string,
+    }
+
+    record component-expectation {
+        key: component-key,
+        exact-bytes: option<u64>,
+    }
+
+    variant scope-coverage {
+        complete,
+        partial(list<deficiency>),
+        indeterminate(outcome-diagnostic),
+    }
+
+    record asset-coverage {
+        asset-key: string,
+        coverage: scope-coverage,
+    }
+
+    variant expectation-change {
+        declare-asset(asset-expectation),
+        declare-component(component-expectation),
+        revise-size(asset-expectation),
+        seal-asset(asset-coverage),
+        seal-scope(scope-coverage),
+    }
+
+    record discovered-expectations {
+        item-id: string,
+        capture-basis: string,
+        changes: list<expectation-change>,
+    }
+
+    variant continuation-update {
+        keep,
+        set(string),
+        clear,
+    }
+
+    record expectation-update {
+        base-revision: u64,
+        capture-basis: option<string>,
+        changes: list<expectation-change>,
+        continuation: continuation-update,
+    }
+
+    record acquisition-position {
+        scope-revision: u64,
+        capture-basis: option<string>,
+        continuation: option<string>,
+        coverage: option<scope-coverage>,
+    }
+
+    record custody-receipt {
+        id: string,
+        asset-id: string,
+        key: component-key,
+        size-bytes: u64,
+        sha512: string,
+    }
+
+    record asset-state {
+        expectation: asset-expectation,
+        coverage: option<scope-coverage>,
+    }
+
+    record component-state {
+        expectation: component-expectation,
+        receipt: option<custody-receipt>,
+    }
+
+    variant acquisition-entry {
+        asset(asset-state),
+        component(component-state),
+    }
+
+    record acquisition-page {
+        position: acquisition-position,
+        entries: list<acquisition-entry>,
+        next: option<string>,
+    }
+
+    variant source-compatibility {
+        compatible(outcome-diagnostic),
+        changed(outcome-diagnostic),
+        unverifiable(outcome-diagnostic),
+    }
+
+    variant acquisition-error {
+        stale-authority,
+        cancelled,
+        conflict,
+        closed,
+        limit-exceeded,
+        capacity,
+        busy,
+        not-declared,
+        resume-required,
+        source-incompatible,
+        failed(outcome-diagnostic),
+    }
+
+    resource acquisition-reservation {
+        extend: func(additional-bytes: u64) -> result<u64, acquisition-error>;
+        open-writer: func(media-type: option<string>, metadata: list<plugin-metadata>) -> result<staged-writer, acquisition-error>;
+        checkpoint: func(artifact: staged-artifact, continuation: continuation-update) -> result<custody-receipt, acquisition-error>;
+    }
+
+    record reserved-component {
+        reservation: acquisition-reservation,
+        authorised-bytes: u64,
+    }
+
+    variant reservation-result {
+        reserved(reserved-component),
+        already-accepted(custody-receipt),
+    }
+
+    acquisition-state: func(cursor: option<string>, maximum: u32) -> result<acquisition-page, acquisition-error>;
+    confirm-resume: func(capture-basis: string, compatibility: source-compatibility) -> result<_, acquisition-error>;
+    update-expectations: func(update: expectation-update) -> result<acquisition-position, acquisition-error>;
+    reserve: func(key: component-key) -> result<reservation-result, acquisition-error>;
 }
 
 interface input-plugin {
-    use input-host.{discovered-item, input-delegation, discovery-continuation, discovery-refresh-state, deficiency};
-    use io-host.{credential-binding, plugin-metadata, staged-artifact};
+    use input-host.{discovered-item, source, option-value, discovery-continuation, discovery-refresh-state, acquisition-position, scope-coverage};
+    use io-host.{credential-binding, plugin-metadata};
     use plugin-types.{plugin-error-detail};
-
-    variant option-value {
-        boolean(bool),
-        number(s64),
-        text(string),
-    }
-
-    record source-value {
-        key: string,
-        value: option-value,
-    }
 
     record input-option {
         key: string,
@@ -141,6 +277,8 @@ interface input-plugin {
         continuation: option<discovery-continuation>,
         refresh-state: option<discovery-refresh-state>,
         maximum-items-per-batch: u32,
+        /// Positive total change limit across all expectation entries in a batch.
+        maximum-expectation-changes-per-batch: u32,
     }
 
     record acquisition-options {
@@ -148,18 +286,22 @@ interface input-plugin {
         credentials: list<credential-binding>,
     }
 
-    /// `complete` covers this Item's intended acquisition scope for this invocation,
-    /// not discovery exhaustiveness. Partial results retain valid artifacts and
-    /// require at least one deficiency. Only returned artifacts from a successful
-    /// result may be adopted, together with this outcome as one durable fact.
-    variant preservation-outcome {
-        complete,
-        partial(list<deficiency>),
+    enum acquisition-intent {
+        new,
+        resume,
+        retry-missing,
+    }
+
+    record acquisition-request {
+        intent: acquisition-intent,
+        position: acquisition-position,
+        maximum-changes-per-update: u32,
+        maximum-entries-per-page: u32,
     }
 
     record acquisition-result {
-        artifacts: list<staged-artifact>,
-        outcome: preservation-outcome,
+        scope-revision: u64,
+        outcome: scope-coverage,
     }
 
     /// `id` is the Input identity used as `discovery-request.input-id`; it
@@ -188,16 +330,14 @@ interface input-plugin {
         failed(plugin-error-detail),
     }
 
-    resolve: func(source: list<source-value>, credentials: list<credential-binding>) -> result<resolved-input, plugin-error>;
-    /// Resolve a handoff delegated by another Input. Inputs that cannot
-    /// handle it return `unsupported`; Core may probe other installed Inputs.
-    resolve-delegation: func(delegation: input-delegation, credentials: list<credential-binding>) -> result<resolved-input, plugin-error>;
+    can-resolve: func(source: source) -> bool;
+    resolve: func(source: source, credentials: list<credential-binding>) -> result<resolved-input, plugin-error>;
     /// Success requires an acknowledged terminal batch; otherwise it is a protocol
     /// violation and MUST NOT complete the run. After terminal acknowledgment, the
     /// plugin MUST return success without further discovery or batch commits.
     /// Every batch MUST respect the request limit; providers' own pagination stays plugin-owned.
     discover: func(request: discovery-request, credentials: list<credential-binding>) -> result<_, plugin-error>;
-    acquire: func(item: discovered-item, options: acquisition-options) -> result<acquisition-result, plugin-error>;
+    acquire: func(item: discovered-item, options: acquisition-options, request: acquisition-request) -> result<acquisition-result, plugin-error>;
 }
 
 world input-world {

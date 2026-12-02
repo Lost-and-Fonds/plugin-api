@@ -26,10 +26,10 @@ if not enrichment_path.is_file():
 enrichment_text = enrichment_path.read_text(encoding="utf-8").casefold()
 collection_export_wit_text = collection_export_wit_path.read_text(encoding="utf-8").casefold()
 collection_export_requirements = (
-    ("complete encoded lifecycle request must", "host-advertised rpc receive-frame maximum"),
+    ("complete encoded lifecycle request must\n        /// fit the plugin-advertised rpc receive-frame maximum",),
     ("hidden smaller request-message byte ceiling", "entry count has no"),
     ("entry count has no", "separate universal limit"),
-    ("host may enforce an explicit collection export artifact", "complete encoded lifecycle response must", "plugin-advertised rpc receive-frame maximum", "separate hidden encoded-response ceiling"),
+    ("host may enforce an explicit collection export artifact", "complete encoded lifecycle response must\n        /// fit the host-advertised rpc receive-frame maximum", "separate hidden encoded-response ceiling"),
     ("explicit collection export", "artifact/domain constraint is exceeded", "rpc frame-size failures are not", "plugins must not return this case"),
     ("receiver's negotiated rpc receive maximum", "transport oversize is not normalized to that lifecycle\n    /// error"),
 )
@@ -196,18 +196,19 @@ staging_requirements = (
     ("unknown, fabricated, stale, or other-invocation references return `stream-error.missing`", "known reference with any descriptor-field mismatch returns `stream-error.denied`"),
     ("canonical descriptor may be reopened repeatedly in the same invocation", "new invocation-scoped canonical `byte-stream`"),
     ("**open**", "**poisoned**", "**finished**"),
+    ("any typed `finish` failure from open transitions open to poisoned", "returns no descriptor", "registers no completed artifact", "registration is atomic with successful finalization"),
     ("because it returns `staging-error`, transitions open to poisoned", "host's advertised receive-frame maximum", "must not impose a smaller private rpc/chunk byte ceiling"),
     ("subsequent `write` and `finish` calls fail deterministically with `staging-error.failed(...)`", "a poisoned writer cannot recover"),
     ("subsequent `write` and second `finish` calls fail deterministically", "finish does not consume the writer resource"),
     ("dropping an open or poisoned writer discards partial unpublished output", "dropping a finished writer releases only the writer resource handle"),
     ("must validate every staged-artifact descriptor", "reject the entire result", "not partially accept valid descriptors"),
     ("exactly match its canonical host-issued descriptor", "a live writer handle is not required"),
-    ("input-plugin.acquire", "acquisition-result.artifacts[]", "each entry is a `staged-artifact`"),
+    ("`input-plugin.acquire` returns no staged artifacts", "only `acquisition-reservation.checkpoint` accepts custody"),
     ("enrichment-plugin.enrich", "enrichment-result.assets[].artifact", "each `derived-asset.artifact` is a `staged-artifact`"),
     ("broadcast-plugin.publish", "publication.artifact", "when that optional value is `some`"),
     ("collection export does not use or adopt `staged-artifact`", "output transport remains separate"),
     ("same canonical reference", "must not occur more than once", "reject the whole result"),
-    ("completed staged artifacts not returned for adoption remain temporary", "discarded at invocation end"),
+    ("completed staged artifacts that were neither checkpointed by input nor returned for adoption", "discarded at invocation end"),
     ("every staged-artifact lookup is limited to the current invocation registry", "no cross-invocation continuation exists"),
 )
 if any(any(term not in staging for term in group) for group in staging_requirements):
@@ -225,7 +226,7 @@ if any(term not in package_document for term in component_identity_requirements)
 
 contracts = schema["contracts"]
 packages = {contract["package"] for contract in contracts}
-expected_package = "stashd:plugin@0.18.0"
+expected_package = "stashd:plugin@0.20.0"
 if len(packages) != 1 or None in packages or packages != {schema["package"]} or schema["package"] != expected_package:
     raise SystemExit("WIT package identity mismatch")
 
@@ -242,8 +243,21 @@ worlds = {
 world_count = sum(len(contract["worlds"]) for contract in contracts)
 if len(worlds) != world_count:
     raise SystemExit("WIT world names must be unique across the package")
-if not worlds:
-    raise SystemExit("the WIT package must declare at least one component world")
+canonical_worlds = {
+    "input-world": ({"io-host", "input-host", "http-host", "progress-host", "plugin-types", "logging-host"}, {"input-plugin"}),
+    "broadcast-world": ({"io-host", "broadcast-host", "http-host", "progress-host", "plugin-types", "logging-host"}, {"broadcast-plugin"}),
+    "enrichment-world": ({"io-host", "enrichment-host", "http-host", "progress-host", "plugin-types", "logging-host"}, {"enrichment-plugin"}),
+    "collection-export-world": ({"plugin-types", "logging-host"}, {"collection-export-plugin"}),
+}
+if set(worlds) != set(canonical_worlds):
+    raise SystemExit("E_WORLD_SET: canonical worlds differ")
+for name, (expected_imports, expected_exports) in canonical_worlds.items():
+    for direction, expected in (("imports", expected_imports), ("exports", expected_exports)):
+        actual = worlds[name][direction]
+        if set(actual) != expected or len(actual) != len(expected):
+            raise SystemExit(f"E_WORLD_MEMBERS: {name}.{direction}")
+if len(interfaces) != sum(len(contract["interfaces"]) for contract in contracts):
+    raise SystemExit("E_INTERFACE_DUPLICATE: interface names must be unique")
 
 for name, world in worlds.items():
     imports = world["imports"]
@@ -255,8 +269,15 @@ for name, world in worlds.items():
 
 if package_schema.get("x-stashd-contract-package") != schema["package"] or package_schema.get("x-stashd-contract-package") != expected_package:
     raise SystemExit("plugin package schema refers to a different WIT package identity")
+if package_schema.get("type") != "object" or package_schema.get("additionalProperties") is not False:
+    raise SystemExit("E_MANIFEST_ROOT: root must be a closed object")
+if set(package_schema.get("properties", {})) != {"id", "version", "contract", "components"}:
+    raise SystemExit("E_MANIFEST_FIELDS: root fields differ")
+for name in ("id", "version"):
+    if package_schema["properties"][name].get("type") != "string" or package_schema["properties"][name].get("minLength") != 1:
+        raise SystemExit(f"E_MANIFEST_STRING: {name}")
 package_required = set(package_schema.get("required", []))
-if not {"id", "version", "contract", "components"} <= package_required:
+if package_required != {"id", "version", "contract", "components"}:
     raise SystemExit("plugin package schema must declare its id, version, exact contract identity, and components")
 package_contract = package_schema.get("properties", {}).get("contract", {})
 if package_contract.get("type") != "string" or package_contract.get("pattern") != r"^stashd:plugin@[0-9]+\.[0-9]+\.[0-9]+$":
@@ -276,7 +297,9 @@ if "properties" in components_schema or components_schema.get("additionalPropert
 if components_schema.get("propertyNames", {}).get("pattern") != "^[a-z0-9][a-z0-9._-]*$":
     raise SystemExit("component identities must use the stable component-ID pattern")
 component_definition = package_schema.get("$defs", {}).get("component", {})
-if not {"world", "artifact"} <= set(component_definition.get("required", [])):
+if component_definition.get("type") != "object":
+    raise SystemExit("E_MANIFEST_COMPONENT: component must be an object")
+if set(component_definition.get("required", [])) != {"world", "artifact"}:
     raise SystemExit("each identified component must declare its WIT world and artifact")
 component_properties = component_definition.get("properties", {})
 if set(component_properties) != {"world", "artifact", "credential_slots"}:
@@ -291,6 +314,10 @@ if slot_schema.get("required") != ["label", "required"] or slot_schema.get("addi
     raise SystemExit("credential slots must contain only presentation label, optional description, and required semantics")
 if set(slot_schema.get("properties", {})) != {"label", "required", "description"}:
     raise SystemExit("credential slot declarations must not include credential taxonomy or secret material")
+if slot_schema.get("type") != "object" or slot_schema["properties"]["label"].get("type") != "string" or slot_schema["properties"]["label"].get("minLength") != 1 or slot_schema["properties"]["required"].get("type") != "boolean" or slot_schema["properties"]["description"].get("type") != "string":
+    raise SystemExit("E_MANIFEST_SLOT: credential slot constraints differ")
+if component_properties["world"].get("type") != "string":
+    raise SystemExit("E_MANIFEST_WORLD: world must be a string")
 slot_text = json.dumps(slot_schema, sort_keys=True).lower()
 if any(term in slot_text for term in ("reference", "secret", "provider", "oauth", "token", "password", "scope", "header", "query")):
     raise SystemExit("credential slot schema must not encode credential values or taxonomy")
@@ -366,7 +393,10 @@ logging_host = io_contract["interfaces"].get("logging-host", {})
 
 
 def fields(interface: dict, record_name: str) -> dict[str, dict]:
-    return {field["name"]: field["type"] for field in interface["records"][record_name]["fields"]}
+    record = interface.get("records", {}).get(record_name)
+    if record is None:
+        raise SystemExit(f"E_RECORD_MISSING: {record_name}")
+    return {field["name"]: field["type"] for field in record["fields"]}
 
 
 def contains_named_type(value: object, name: str) -> bool:
@@ -395,17 +425,22 @@ require_metadata_facet(input_host, "discovered-item")
 require_metadata_facet(input_plugin, "resolved-input")
 if input_host["uses"].get("plugin-metadata") != "io-host" or input_plugin["uses"].get("plugin-metadata") != "io-host":
     raise SystemExit("Input metadata facets must reuse the canonical io-host type")
-if input_plugin["uses"].get("staged-artifact") != "io-host":
-    raise SystemExit("Input results must return the shared canonical artifact descriptor")
+if input_host["uses"].get("staged-artifact") != "io-host" or input_host["uses"].get("staged-writer") != "io-host" or "staged-artifact" in input_plugin["uses"]:
+    raise SystemExit("Input checkpoints must reuse the canonical staged artifact and writer")
 acquisition_fields = fields(input_plugin, "acquisition-result")
-if set(acquisition_fields) != {"artifacts", "outcome"} or not contains_named_type(acquisition_fields["artifacts"], "staged-artifact"):
-    raise SystemExit("Input acquisition must return staged artifacts and an explicit preservation outcome")
-if acquisition_fields["outcome"] != {"kind": "named", "name": "preservation-outcome"}:
-    raise SystemExit("Input acquisition must distinguish complete and partial preservation")
+if acquisition_fields != {
+    "scope-revision": {"kind": "scalar", "name": "u64"},
+    "outcome": {"kind": "named", "name": "scope-coverage"},
+}:
+    raise SystemExit("Input acquisition must return only the scope revision and coverage")
 
-preservation_cases = {case["name"]: case["type"] for case in input_plugin["variants"].get("preservation-outcome", {}).get("values", [])}
-if preservation_cases != {"complete": None, "partial": {"kind": "list", "value": {"kind": "named", "name": "deficiency"}}}:
-    raise SystemExit("Input preservation outcomes must retain complete and deficiency-bearing partial cases")
+preservation_cases = {case["name"]: case["type"] for case in input_host["variants"].get("scope-coverage", {}).get("values", [])}
+if preservation_cases != {
+    "complete": None,
+    "partial": {"kind": "list", "value": {"kind": "named", "name": "deficiency"}},
+    "indeterminate": {"kind": "named", "name": "outcome-diagnostic"},
+} or input_plugin["uses"].get("scope-coverage") != "input-host":
+    raise SystemExit("Input coverage requires complete, partial and indeterminate cases")
 
 deficiency_dispositions = input_host.get("enums", {}).get("deficiency-disposition", {}).get("values", [])
 if deficiency_dispositions != ["retryable", "terminal", "unknown"]:
@@ -670,7 +705,7 @@ if input_http_credential != {"kind": "option", "value": credential_reference}:
 http_errors = {value["name"] for value in http_host["variants"].get("http-error", {}).get("values", [])}
 if not {"denied", "credential-unavailable", "authentication-rejected"} <= http_errors:
     raise SystemExit("shared HTTP must distinguish access denial, unavailable credentials, and authentication rejection")
-source_value_fields = fields(input_plugin, "source-value")
+source_value_fields = fields(input_host, "source-value")
 option_fields = fields(input_plugin, "input-option")
 for record_name, record_fields in (("source-value", source_value_fields), ("input-option", option_fields)):
     if any(contains_named_type(value, "input-credential") or contains_named_type(value, "credential-access") for value in record_fields.values()):
@@ -679,8 +714,8 @@ for record_name, record_fields in (("source-value", source_value_fields), ("inpu
     if credentialish & record_fields.keys():
         raise SystemExit(f"{record_name} must not grow direct credential or secret fields")
 metadata_record = io_contract["interfaces"]["io-host"]["records"]["plugin-metadata"]
-delegation_record = input_host["records"]["input-delegation"]
-for record_name, record in (("plugin-metadata", metadata_record), ("input-delegation", delegation_record)):
+source_record = input_host["records"]["source"]
+for record_name, record in (("plugin-metadata", metadata_record), ("source", source_record)):
     record_names = {field["name"] for field in record["fields"]}
     if credentialish & record_names:
         raise SystemExit(f"{record_name} must not become a credential transport")
@@ -696,7 +731,7 @@ def require_credential_bindings(function_name: str, interface: dict = input_plug
     ):
         raise SystemExit(f"Input {function_name} must receive host-authorized credential bindings")
 
-for lifecycle_phase in ("resolve", "resolve-delegation", "discover"):
+for lifecycle_phase in ("resolve", "discover"):
     require_credential_bindings(lifecycle_phase)
 
 # Discovery has exactly one delivery path: acknowledged bounded batches.
@@ -727,6 +762,7 @@ if discovery_request_fields != {
     "continuation": {"kind": "option", "value": {"kind": "named", "name": "discovery-continuation"}},
     "refresh-state": {"kind": "option", "value": {"kind": "named", "name": "discovery-refresh-state"}},
     "maximum-items-per-batch": {"kind": "scalar", "name": "u32"},
+    "maximum-expectation-changes-per-batch": {"kind": "scalar", "name": "u32"},
 }:
     raise SystemExit("discovery requests must bind run context, separate opaque states, and a host batch maximum")
 for state_name in ("discovery-continuation", "discovery-refresh-state"):
@@ -736,6 +772,7 @@ for state_name in ("discovery-continuation", "discovery-refresh-state"):
 batch_fields = fields(input_host, "discovery-batch")
 if batch_fields != {
     "items": {"kind": "list", "value": {"kind": "named", "name": "discovered-item"}},
+    "expectations": {"kind": "list", "value": {"kind": "named", "name": "discovered-expectations"}},
     "progress": {"kind": "named", "name": "discovery-progress"},
 }:
     raise SystemExit("discovery batches must combine bounded Items with exactly one progress transition")
@@ -774,10 +811,10 @@ for semantic in (
 preservation_document = Path(__file__).resolve().parents[1] / "protocol" / "input-preservation.md"
 preservation_text = preservation_document.read_text(encoding="utf-8") if preservation_document.is_file() else ""
 for semantic in (
-    "`Err(plugin-error)` means the invocation did not produce a coherent preservation result",
+    "`Err(plugin-error)` reports execution failure",
     "`Ok(result)` means the plugin completed coherently",
     "`partial` MUST contain at least one deficiency",
-    "artifacts, preservation outcome, and all deficiency diagnostics/evidence as one logical durable preservation fact",
+    "settle the\noutcome and all diagnostics/evidence together against the sealed scope",
     "MUST NOT inspect evidence to decide retry policy",
     "Only `finished(exhaustive(...))` may replace or clear completed refresh state.",
     "plugin-error-detail.retryable` answers whether a failed invocation should be retried",
@@ -1071,7 +1108,7 @@ helper_resource = next((resource for resource in io_host.get("resources", []) if
 helper_methods = {function["name"]: function for function in helper_resource["functions"]} if helper_resource else {}
 if set(helper_methods) != {"next-event", "cancel"}:
     raise SystemExit("helper process must expose event consumption and explicit cancellation")
-if helper_methods["next-event"].get("result") != {"kind": "option", "value": {"kind": "named", "name": "helper-event"}}:
+if helper_methods["next-event"].get("result") != {"kind": "named", "name": "helper-poll-result"} or helper_methods["next-event"].get("arguments") != [{"name": "wait-ms", "type": {"kind": "scalar", "name": "u32"}}]:
     raise SystemExit("helper event consumption must terminate only after terminal event consumption")
 start_output = next((argument for argument in helper.get("arguments", []) if argument["name"] == "output"), None) if helper else None
 if start_output is None or start_output["type"] != {"kind": "option", "value": {"kind": "named", "name": "staged-writer"}}:
@@ -1107,39 +1144,67 @@ for filename in ("wit/io.wit", "wit/input.wit", "wit/enrichment.wit", "wit/broad
 item_fields = fields(input_host, "discovered-item")
 if not {"id", "reference"} <= item_fields.keys():
     raise SystemExit("discovered-item must retain its stable identity and opaque reference")
-delegation_fields = input_host["records"].get("input-delegation", {}).get("fields", [])
-if {field["name"] for field in delegation_fields} != {"reference"}:
-    raise SystemExit("Input delegation must contain only one opaque reference")
-if delegation_fields[0]["type"] != {"kind": "scalar", "name": "string"}:
-    raise SystemExit("Input delegation reference must remain an opaque string")
-delegation_type = item_fields.get("delegation")
-if delegation_type != {"kind": "option", "value": {"kind": "named", "name": "input-delegation"}}:
-    raise SystemExit("discovered-item must carry optional generic Input delegation context")
-if input_plugin["uses"].get("discovered-item") != "input-host":
-    raise SystemExit("input-plugin must reuse input-host's canonical discovered-item type")
-if input_plugin["uses"].get("input-delegation") != "input-host":
-    raise SystemExit("input-plugin must reuse input-host's canonical input-delegation type")
-if "input-delegation" in input_plugin["records"]:
-    raise SystemExit("Input delegation identity must remain in the host-owned discovery boundary")
-
-delegation_resolver = next(
-    (function for function in input_plugin["functions"] if function["name"] == "resolve-delegation"),
-    None,
-)
-if delegation_resolver is None:
-    raise SystemExit("Input must expose the generic resolve-delegation entry point")
-if delegation_type is None:
-    raise SystemExit("discovered-item must carry optional generic Input delegation context")
-if not delegation_resolver["arguments"] or delegation_resolver["arguments"][0] != {
-    "name": "delegation", "type": delegation_type["value"]
+source_type = {"kind": "named", "name": "source"}
+if fields(input_host, "source") != {
+    "reference": {"kind": "option", "value": {"kind": "scalar", "name": "string"}},
+    "values": {"kind": "list", "value": {"kind": "named", "name": "source-value"}},
 }:
-    raise SystemExit("resolve-delegation must receive discovered-item's canonical input-delegation type")
-if delegation_resolver.get("result") != {
+    raise SystemExit("Input source must contain only an optional opaque reference and plugin-defined values")
+if source_value_fields != {
+    "key": {"kind": "scalar", "name": "string"},
+    "value": {"kind": "named", "name": "option-value"},
+}:
+    raise SystemExit("source-value must retain plugin-defined typed key/value configuration")
+if item_fields.get("source") != {"kind": "option", "value": source_type} or "delegation" in item_fields:
+    raise SystemExit("discovered-item must carry an optional canonical source, not a delegation")
+for type_name in ("discovered-item", "source", "option-value"):
+    if input_plugin["uses"].get(type_name) != "input-host":
+        raise SystemExit(f"input-plugin must reuse input-host's canonical {type_name} type")
+for interface in (input_host, input_plugin):
+    if "input-delegation" in interface["records"] or any(
+        function["name"] == "resolve-delegation" for function in interface["functions"]
+    ):
+        raise SystemExit("the obsolete delegation type and resolution lifecycle must be removed")
+if "source" in input_plugin["records"] or "source-value" in input_plugin["records"]:
+    raise SystemExit("Input source identity must remain canonical at the discovery boundary")
+probe = discovery_functions.get("can-resolve")
+source_argument = {"name": "source", "type": source_type}
+if probe is None or probe.get("arguments") != [source_argument] or probe.get("result") != {"kind": "scalar", "name": "bool"}:
+    raise SystemExit("can-resolve must be a credentialless boolean probe of the canonical source")
+resolver = discovery_functions.get("resolve")
+if resolver is None or resolver.get("arguments") != [
+    source_argument,
+    {"name": "credentials", "type": {"kind": "list", "value": credential_binding}},
+] or resolver.get("result") != {
     "kind": "result",
     "ok": {"kind": "named", "name": "resolved-input"},
     "error": {"kind": "named", "name": "plugin-error"},
 }:
-    raise SystemExit("resolve-delegation must use the generic Input resolution and error types")
+    raise SystemExit("resolve must use the same canonical source and normal Input resolution/error types")
+routing_document = repo_root / "protocol" / "input-routing.md"
+routing_text = routing_document.read_text(encoding="utf-8")
+routing_rules = (
+    "It MUST be cheap, deterministic for the same source and immutable plugin configuration/package, and independent of mutable process-local state.",
+    "It MUST NOT resolve the source, mutate host/plugin state, perform network discovery or other expensive discovery, require/access credentials, create resources, stage data, call helpers, or perform acquisition.",
+    "It MUST NOT call imported host capabilities.",
+    "Core MUST NOT run normal resolution as a capability probe.",
+    "Core MUST NOT use it to probe/fall through to another Input.",
+    "Core MUST pass the same canonical source value unchanged",
+    "Core MUST NOT interpret plugin-defined source values or convert references into plugin-specific configuration.",
+    "An upstream Input MUST NOT identify a target plugin",
+    "The receiving Input MUST NOT require source provenance or a separate delegated-source path.",
+    "Core MUST preserve the discovering relationship even if routing fails or the downstream Input already exists.",
+    "Provenance MUST remain Core-owned and MUST NOT be injected into B's source or resolution request.",
+    "Cycle/repeat detection and hop limits remain Core policy using package/component/Item provenance",
+    "RSS discovers an HTTP URL",
+    "RSS discovers a YouTube URL",
+    "RSS discovers a magnet URI / BitTorrent reference",
+    "OPDS discovers an HTTP publication",
+    "Generic feed discovers an unknown source",
+    "User directly adds the same YouTube URL",
+)
+if any(rule not in routing_text for rule in routing_rules):
+    raise SystemExit("Input routing semantics must preserve cheap capability probing, one source lifecycle, and Core provenance")
 if fields(input_host, "discovery-batch").get("items") != {
     "kind": "list", "value": {"kind": "named", "name": "discovered-item"}
 }:
