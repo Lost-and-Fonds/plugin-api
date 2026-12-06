@@ -245,6 +245,7 @@ interface input-host {
     }
 
     acquisition-state: func(cursor: option<string>, maximum: u32) -> result<acquisition-page, acquisition-error>;
+    /// Affirms or rejects the saved basis for this resume or retry-missing invocation.
     confirm-resume: func(capture-basis: string, compatibility: source-compatibility) -> result<_, acquisition-error>;
     update-expectations: func(update: expectation-update) -> result<acquisition-position, acquisition-error>;
     reserve: func(key: component-key) -> result<reservation-result, acquisition-error>;

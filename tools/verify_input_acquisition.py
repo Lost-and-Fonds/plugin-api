@@ -132,6 +132,8 @@ class Trace:
         self.attempt = "A"
         self.authority = "ok"
         self.resume = "ok"
+        self.decision = None
+        self.retry_gap = None
         self.revision = 0
         self.coverage = None
         self.settled = None
@@ -147,13 +149,23 @@ class Trace:
             return "closed"
         self.attempt = attempt
         self.resume = "resume-required"
+        self.decision = None
         self.authority = "ok"
         self.reserved.clear()
         self.written.clear()
         self.finished.clear()
         return "ok"
 
-    def confirm(self, compatibility):
+    def retry_missing(self, key, size):
+        self.retry_gap = key
+        self.expected[key] = size
+        self.resume = "resume-required"
+        return "ok"
+
+    def confirm(self, compatibility, basis="saved"):
+        if basis != "saved" or self.decision not in (None, compatibility):
+            return "conflict"
+        self.decision = compatibility
         self.resume = "ok" if compatibility == "compatible" else "source-incompatible"
         return self.resume
 
@@ -166,6 +178,10 @@ class Trace:
         return "interrupted"
 
     def declare(self, key, size):
+        if self.resume != "ok":
+            return self.resume
+        if self.retry_gap is not None and key != self.retry_gap:
+            return "not-declared"
         if not re.fullmatch(r"[A-Za-z0-9._/-]{1,255}", key) or any(part in {"", ".", ".."} for part in key.split("/")):
             return "protocol-failure"
         if key in self.expected:
@@ -240,12 +256,16 @@ class Trace:
         return "reply-lost" if lose_reply else receipt
 
     def seal(self, coverage):
+        if self.resume != "ok":
+            return self.resume
         # Fixtures seal the only Asset and its enclosing scope in one update.
         self.coverage = coverage
         self.revision += 1
         return "ok"
 
     def set_continuation(self, continuation):
+        if self.resume != "ok":
+            return self.resume
         self.continuation = continuation
         self.revision += 1
         return "ok"
@@ -271,10 +291,13 @@ for case in vectors["traces"]:
     for index, (operation, arguments, expected) in enumerate(case["steps"]):
         if operation == "checkpoint-lost":
             actual = trace.checkpoint(*arguments, lose_reply=True)
+        elif operation == "confirm-lost":
+            require(trace.confirm(*arguments) == "ok", "lost affirmation must be durable")
+            actual = "reply-lost"
         elif operation == "settle-lost":
             actual = trace.settle(*arguments, lose_reply=True)
         else:
-            method = "set_continuation" if operation == "continuation" else operation
+            method = "set_continuation" if operation == "continuation" else operation.replace("-", "_")
             actual = getattr(trace, method)(*arguments)
         require(actual == expected, f"{case['name']}, step {index + 1}: {actual!r} != {expected!r}")
     final = {"accepted": len(trace.accepted), "revision": trace.revision,

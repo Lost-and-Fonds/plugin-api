@@ -86,11 +86,16 @@ Revision values never wrap.
 Discovery may supply expectation changes for a source Item and basis through
 the existing batch callback (see [Discovery](input-discovery.md)). Core maps
 them to the same Item-relative expectation model, preserving the order and
-evidence of committed observations and deduplicating replay. An open
-Discovery contribution for the bound Item and basis blocks a premature
-acquisition-side seal (`conflict`). The host considers that contribution
-finished only when it has imported through the Item-relative seal or through
-the terminal Discovery batch. Apply a Discovery seal against the combined
+evidence of committed observations and deduplicating replay. While the
+Discovery contribution for the bound Item and basis is open, the host MUST
+refuse an acquisition-side `seal-asset` or `seal-scope` that would newly close
+a set (`conflict`). This does not refuse an identical observation of an
+existing seal. For example, Discovery can declare an Asset and its first
+component, let acquisition checkpoint that component, and then declare another
+component. An acquisition-side Asset seal between those declarations MUST
+conflict. The host considers that contribution finished only when it has
+imported through the Item-relative seal or through the terminal Discovery
+batch. Apply a Discovery seal against the combined
 expectations, including additions already made by acquisition. Input-wide
 terminal coverage does not by itself close any Item-relative scope. An
 acquisition need not wait for Input-wide enumeration to end before accepting
@@ -101,8 +106,10 @@ components. An incompatible observation cannot silently modify the scope.
 The request position is a durable launch snapshot. `new` starts an independent
 acquisition (including Re-acquire); `retry-missing` starts an independent
 follow-up scoped to known component gaps of an earlier acquisition. Core
-preloads those declarations and MUST NOT accept unrelated components in
-that scope. Neither intent inherits custody credit implicitly. `resume`
+preloads those declarations and the earlier acquisition's saved non-null
+basis before launching `retry-missing`, and MUST NOT accept unrelated
+components in that scope. Neither intent inherits custody credit implicitly.
+`resume`
 continues the same acquisition under a new execution. Core MUST recover
 accepted state before issuing that request,
 including a saved non-null basis. A lost acknowledgement means the outcome
@@ -123,22 +130,48 @@ invalidate a paged snapshot with `conflict`, in which case start again at
 null. This query grants no preserved byte access and creates no retention
 or write right.
 
-A resumed plugin MUST confirm compatibility with the saved basis and the
-observed source before mutating the scope or claiming settlement. A
-`compatible(diagnostic)` gives the producer's evidence that the scope and
-already accepted work can be continued coherently. Core verifies the exact
-bound basis and an active grant; it does not interpret provider evidence.
-`confirm-resume` is only valid for `resume`. An incorrect basis returns
-`conflict` and does not confirm anything. An exact retry returns the previous
-result; any different confirmation after a recorded decision conflicts.
-`changed` and `unverifiable` durably record the diagnostic and return
-`source-incompatible`. No subsequent acquisition mutation is permitted in
-that invocation. Core MUST NOT reuse old custody
-as coverage for an incompatible observation. A producer that cannot safely
-confirm Resume may fail the invocation; Core can start a distinct, linked
-Re-acquire or Retry Missing. A new capture without a saved basis is valid but
-is not eligible for Resume. Credential material and temporary resource
-identities MUST NOT be included in a basis or continuation.
+For both `resume` and `retry-missing`, the producer MUST use
+`confirm-resume` to compare the saved basis with the currently observed
+source. `compatible(diagnostic)` attests that the selected work can continue
+coherently against that basis, including any custody that would be counted.
+`changed(diagnostic)` and `unverifiable(diagnostic)` reject the match. Core
+verifies the exact saved basis and active grant for the invocation's scope;
+it does not interpret provider evidence. `confirm-resume` is invalid for
+`new`. Echoing the basis in `update-expectations` does not affirm it.
+
+Before affirmation, the plugin may query `acquisition-state` (including
+receipts), use independently authorised invocation capabilities to inspect
+the source or stage temporary bytes, and fail or release its resources.
+Core MUST refuse acquisition mutations with `resume-required`, including
+expectation or continuation updates, reservation, reservation extensions
+and writer creation, checkpoints, and successful settlement. No
+reservation handle is issued before affirmation. Compatibility is checked
+before looking up a reservation; a refusal discloses no resource state
+and does not advance the revision or affect custody. Once authorised,
+an invalid handle remains a protocol failure. Core MUST NOT use existing
+receipts as coverage of the current observation without compatibility.
+
+Core records the decision durably against the active invocation and scope
+before replying; it does not change the expectation revision or
+continuation. With the same active grant, an exact retry returns the same
+result; a different confirmation after a durable decision, or any incorrect
+basis, returns `conflict` without changing the decision. `changed` and
+`unverifiable` return `source-incompatible` with the diagnostic retained in
+the decision. Subsequent acquisition mutations in that invocation return
+`source-incompatible`. Rejection does not withdraw older receipts or
+authorise new coverage, and does not rebind the scope to a different basis.
+
+If the process dies, Core recovers the saved basis and any accepted work.
+Before a durable decision the old invocation granted no mutation authority;
+after a durable decision a lost reply does not undo the decision or any
+checkpoint that already won. A replacement execution of a scope with a saved
+basis uses `resume` (including an interrupted Retry Missing scope) and MUST
+affirm again against its current source observation. A confirmation does not
+carry over to that execution. A producer unable to continue may fail the
+invocation; a distinct Re-acquire may establish a different basis. A new
+capture without a saved basis is valid but is not eligible for Resume.
+Credential material and temporary resource identities MUST NOT be included
+in a basis or continuation.
 
 ## Reserve, write and checkpoint
 
