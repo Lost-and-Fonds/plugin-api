@@ -128,14 +128,21 @@
       "final": {"accepted": 1, "revision": 1, "continuation": null, "settled": "complete"}
     },
     {
-      "name": "Retry Missing replacement reaffirms even after a durable decision",
+      "name": "Retry Missing replacement must affirm after death before a decision",
       "steps": [
         ["retry-missing", ["page-2", 1], "ok"], ["interrupt", [], "interrupted"],
         ["activate", ["B"], "ok"], ["reserve", ["page-2", 1], "resume-required"],
-        ["confirm", ["compatible"], "ok"], ["interrupt", [], "interrupted"],
-        ["activate", ["C"], "ok"], ["reserve", ["page-2", 1], "resume-required"],
         ["confirm", ["unverifiable"], "source-incompatible"], ["confirm", ["unverifiable"], "source-incompatible"],
-        ["seal", ["complete"], "source-incompatible"], ["settle", ["C", "complete"], "source-incompatible"]
+        ["seal", ["complete"], "source-incompatible"], ["settle", ["B", "complete"], "source-incompatible"]
+      ],
+      "final": {"accepted": 0, "revision": 0, "continuation": null, "settled": null}
+    },
+    {
+      "name": "Retry Missing replacement reaffirms even after a durable decision with lost reply",
+      "steps": [
+        ["retry-missing", ["page-2", 1], "ok"], ["confirm-lost", ["compatible"], "reply-lost"],
+        ["activate", ["B"], "ok"], ["reserve", ["page-2", 1], "resume-required"],
+        ["confirm", ["changed"], "source-incompatible"], ["lookup", ["page-2"], "missing"]
       ],
       "final": {"accepted": 0, "revision": 0, "continuation": null, "settled": null}
     },
@@ -211,12 +218,20 @@
       "final": {"accepted": 0, "revision": 1, "continuation": null, "settled": null}
     },
     {
-      "name": "source drift and unverifiable Resume protect old receipts",
+      "name": "source drift during Resume protects old receipts",
       "steps": [
         ["declare", ["page-1", 1], "ok"], ["reserve", ["page-1", 1], "reserved"],
         ["finish", ["page-1", "x"], "staged"], ["checkpoint", ["A", "page-1", "x", "next"], "receipt-1"],
-        ["activate", ["B"], "ok"], ["confirm", ["changed"], "source-incompatible"], ["reserve", ["page-1", 1], "source-incompatible"],
-        ["activate", ["C"], "ok"], ["confirm", ["unverifiable"], "source-incompatible"], ["settle", ["C", "complete"], "source-incompatible"]
+        ["activate", ["B"], "ok"], ["confirm", ["changed"], "source-incompatible"], ["reserve", ["page-1", 1], "source-incompatible"]
+      ],
+      "final": {"accepted": 1, "revision": 1, "continuation": "next", "settled": null}
+    },
+    {
+      "name": "unverifiable Resume prevents settlement and protects old receipts",
+      "steps": [
+        ["declare", ["page-1", 1], "ok"], ["reserve", ["page-1", 1], "reserved"],
+        ["finish", ["page-1", "x"], "staged"], ["checkpoint", ["A", "page-1", "x", "next"], "receipt-1"],
+        ["activate", ["B"], "ok"], ["confirm", ["unverifiable"], "source-incompatible"], ["settle", ["B", "complete"], "source-incompatible"]
       ],
       "final": {"accepted": 1, "revision": 1, "continuation": "next", "settled": null}
     },

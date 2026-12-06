@@ -291,6 +291,9 @@ for case in vectors["traces"]:
     for index, (operation, arguments, expected) in enumerate(case["steps"]):
         if operation == "checkpoint-lost":
             actual = trace.checkpoint(*arguments, lose_reply=True)
+        elif operation == "confirm-lost":
+            require(trace.confirm(*arguments) == "ok", "lost affirmation must be durable")
+            actual = "reply-lost"
         elif operation == "settle-lost":
             actual = trace.settle(*arguments, lose_reply=True)
         else:
