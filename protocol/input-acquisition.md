@@ -145,10 +145,11 @@ the source or stage temporary bytes, and fail or release its resources.
 Core MUST refuse acquisition mutations with `resume-required`, including
 expectation or continuation updates, reservation, reservation extensions
 and writer creation, checkpoints, and successful settlement. No
-reservation handle is issued before affirmation; invalid handles remain
-protocol failures. A refusal does not advance the revision or affect
-custody. Core MUST NOT use existing receipts as coverage of the current
-observation without compatibility.
+reservation handle is issued before affirmation. Compatibility is checked
+before looking up a reservation; a refusal discloses no resource state
+and does not advance the revision or affect custody. Once authorised,
+an invalid handle remains a protocol failure. Core MUST NOT use existing
+receipts as coverage of the current observation without compatibility.
 
 Core records the decision durably against the active invocation and scope
 before replying; it does not change the expectation revision or
