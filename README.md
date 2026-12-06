@@ -11,6 +11,13 @@ Version changes must preserve the documented compatibility policy.
 
 ## Composer distribution
 
+The `v0.20.0` tag distributes the canonical `stashd:plugin@0.20.0`
+contract over RPC v1. Require `stashd/plugin-api` at `0.20.0` from this
+GitHub VCS repository. The source distribution includes `wit/`, `schema/`,
+the specifications and vectors in `protocol/`, and `bin/verify-contract`
+with its verifier scripts. The tag identifies the contract, independently of
+any host's supported worlds and deployment policy.
+
 The `v0.19.1` distribution tag packages the exact WIT and protocol artifacts
 from `v0.19.0`. Its Composer version is `0.19.1` (inferred from the Git tag),
 its WIT identity remains `stashd:plugin@0.19.0`, and its transport remains
@@ -19,7 +26,7 @@ unchanged. Composer consumers should declare the GitHub VCS repository in
 their root manifest and require `stashd/plugin-api` at `0.19.1` for those bindings.
 
 The published 0.19 tags retain their success-only Input adoption semantics.
-The changes below apply to the next exact WIT identity, not to those tags.
+Progressive acquisition belongs to the `0.20.0` WIT identity.
 
 The contract in this tree is `stashd:plugin@0.20.0`. It describes invocation-scoped
 host capabilities for Input, Broadcast, Enrichment, and Collection Export.
