@@ -113,6 +113,43 @@
   },
   "traces": [
     {
+      "name": "Retry Missing affirms the preloaded basis before mutating its gap scope",
+      "steps": [
+        ["retry-missing", ["page-2", 1], "ok"], ["lookup", ["page-2"], "missing"],
+        ["continuation", ["early"], "resume-required"], ["reserve", ["page-2", 1], "resume-required"],
+        ["seal", ["complete"], "resume-required"],
+        ["confirm", ["compatible", "other"], "conflict"], ["reserve", ["page-2", 1], "resume-required"],
+        ["confirm", ["compatible"], "ok"], ["confirm", ["compatible"], "ok"],
+        ["confirm", ["changed"], "conflict"], ["reserve", ["page-1", 1], "not-declared"],
+        ["reserve", ["page-2", 1], "reserved"], ["finish", ["page-2", "x"], "staged"],
+        ["checkpoint", ["A", "page-2", "x", null], "receipt-1"],
+        ["seal", ["complete"], "ok"], ["settle", ["A", "complete"], "complete"]
+      ],
+      "final": {"accepted": 1, "revision": 1, "continuation": null, "settled": "complete"}
+    },
+    {
+      "name": "Retry Missing replacement reaffirms even after a durable decision",
+      "steps": [
+        ["retry-missing", ["page-2", 1], "ok"], ["interrupt", [], "interrupted"],
+        ["activate", ["B"], "ok"], ["reserve", ["page-2", 1], "resume-required"],
+        ["confirm", ["compatible"], "ok"], ["interrupt", [], "interrupted"],
+        ["activate", ["C"], "ok"], ["reserve", ["page-2", 1], "resume-required"],
+        ["confirm", ["unverifiable"], "source-incompatible"], ["confirm", ["unverifiable"], "source-incompatible"],
+        ["seal", ["complete"], "source-incompatible"], ["settle", ["C", "complete"], "source-incompatible"]
+      ],
+      "final": {"accepted": 0, "revision": 0, "continuation": null, "settled": null}
+    },
+    {
+      "name": "Retry Missing rejection leaves the gap and prior coverage unchanged",
+      "steps": [
+        ["retry-missing", ["page-2", 1], "ok"],
+        ["confirm", ["changed"], "source-incompatible"], ["confirm", ["changed"], "source-incompatible"],
+        ["confirm", ["compatible"], "conflict"], ["reserve", ["page-2", 1], "source-incompatible"],
+        ["continuation", ["later"], "source-incompatible"], ["lookup", ["page-2"], "missing"]
+      ],
+      "final": {"accepted": 0, "revision": 0, "continuation": null, "settled": null}
+    },
+    {
       "name": "incremental acceptance and progressive expectations",
       "steps": [
         ["declare", ["page-1", 3], "ok"], ["reserve", ["page-1", 3], "reserved"],
