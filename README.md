@@ -9,6 +9,11 @@ Provider repositories own provider behavior.
 
 Version changes must preserve the documented compatibility policy.
 
+The [MIT licence](LICENSE) covers the first-party WIT definitions, schemas,
+and other generated contract material, including those in `v0.19.0`,
+`v0.19.1`, and `v0.20.0`. Keep the copyright and permission notice with
+copies of these materials.
+
 ## Composer distribution
 
 The `v0.20.0` tag distributes the canonical `stashd:plugin@0.20.0`
